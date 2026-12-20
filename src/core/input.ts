@@ -5,6 +5,11 @@ const globalActionMap: Record<string, string[]> = {};
 
 export type TouchControlsVisibility = "auto" | "always" | "never";
 
+// Touch-control styles, kept as short CSS strings to save bundle size.
+const TOUCH_NO_SELECT = "touch-action:none;user-select:none;-webkit-user-select:none";
+const TOUCH_BTN_IDLE = "rgba(17,17,27,.55)";
+const TOUCH_BTN_ACTIVE = "rgba(137,180,250,.72)";
+
 export interface TouchControlButtonConfig {
     id?: string;
     label: string;
@@ -213,19 +218,9 @@ export class InputManager {
 
         const root = document.createElement("div");
         root.className = "tinyts-touch-controls";
-        root.style.cssText = [
-            "position:absolute",
-            "pointer-events:none",
-            "z-index:50",
-            "display:flex",
-            "align-items:flex-end",
-            "justify-content:space-between",
-            "box-sizing:border-box",
-            "padding:12px",
-            "touch-action:none",
-            "user-select:none",
-            "-webkit-user-select:none",
-        ].join(";");
+        root.style.cssText =
+            "position:absolute;pointer-events:none;z-index:50;display:flex;align-items:flex-end;justify-content:space-between;box-sizing:border-box;padding:12px;" +
+            TOUCH_NO_SELECT;
 
         const visibility = config.visibility ?? "auto";
         if (visibility === "never") root.style.display = "none";
@@ -235,22 +230,11 @@ export class InputManager {
 
         const leftGroup = document.createElement("div");
         leftGroup.className = "tinyts-touch-dpad";
-        leftGroup.style.cssText = [
-            "display:grid",
-            "grid-template-columns:42px 42px 42px",
-            "grid-template-rows:42px 42px 42px",
-            "gap:6px",
-            "pointer-events:none",
-        ].join(";");
+        leftGroup.style.cssText = "display:grid;grid:repeat(3,42px)/repeat(3,42px);gap:6px";
 
         const rightGroup = document.createElement("div");
         rightGroup.className = "tinyts-touch-actions";
-        rightGroup.style.cssText = [
-            "display:flex",
-            "align-items:flex-end",
-            "gap:8px",
-            "pointer-events:none",
-        ].join(";");
+        rightGroup.style.cssText = "display:flex;align-items:flex-end;gap:8px";
 
         root.appendChild(leftGroup);
         root.appendChild(rightGroup);
@@ -318,24 +302,9 @@ export class InputManager {
         const el = document.createElement("button");
         el.type = "button";
         el.textContent = label;
-        el.style.cssText = [
-            "width:42px",
-            "height:42px",
-            "display:inline-flex",
-            "align-items:center",
-            "justify-content:center",
-            "pointer-events:auto",
-            "border:1px solid rgba(205,214,244,0.75)",
-            "background:rgba(17,17,27,0.55)",
-            "color:#cdd6f4",
-            "font:700 8px TinyTS, monospace",
-            "padding:0",
-            "margin:0",
-            "border-radius:0",
-            "touch-action:none",
-            "user-select:none",
-            "-webkit-user-select:none",
-        ].join(";");
+        el.style.cssText =
+            `width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;pointer-events:auto;border:1px solid rgba(205,214,244,.75);background:${TOUCH_BTN_IDLE};color:#cdd6f4;font:700 8px TinyTS,monospace;padding:0;margin:0;border-radius:0;` +
+            TOUCH_NO_SELECT;
 
         const button: TouchControlButtonInternal = {
             el,
@@ -350,7 +319,7 @@ export class InputManager {
             if (typeof el.setPointerCapture === "function") {
                 el.setPointerCapture(e.pointerId);
             }
-            el.style.background = "rgba(137,180,250,0.72)";
+            el.style.background = TOUCH_BTN_ACTIVE;
             for (const code of button.keys) this.pressTouchCode(code);
         });
 
@@ -359,7 +328,7 @@ export class InputManager {
             e.preventDefault();
             button.activePointers.delete(e.pointerId);
             if (button.activePointers.size === 0) {
-                el.style.background = "rgba(17,17,27,0.55)";
+                el.style.background = TOUCH_BTN_IDLE;
             }
             for (const code of button.keys) this.releaseTouchCode(code);
         };
@@ -387,7 +356,7 @@ export class InputManager {
     private releaseTouchButton(button: TouchControlButtonInternal): void {
         const count = button.activePointers.size;
         button.activePointers.clear();
-        button.el.style.background = "rgba(17,17,27,0.55)";
+        button.el.style.background = TOUCH_BTN_IDLE;
         for (let i = 0; i < count; i++) {
             for (const code of button.keys) this.releaseTouchCode(code);
         }
@@ -509,7 +478,7 @@ export class InputManager {
     reset(): void {
         for (const button of this.touchControlButtons) {
             button.activePointers.clear();
-            button.el.style.background = "rgba(17,17,27,0.55)";
+            button.el.style.background = TOUCH_BTN_IDLE;
         }
         this.touchCodeCounts = {};
         for (const code in this.keyboardState) delete this.keyboardState[code];
