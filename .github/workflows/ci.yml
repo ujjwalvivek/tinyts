@@ -3,6 +3,7 @@ name: CI
 on:
     push:
         branches: [main]
+    pull_request:
 
 jobs:
     test:
@@ -17,3 +18,8 @@ jobs:
               run: npm install
             - name: Run verification (Typecheck, Build, Test)
               run: npm run check
+            # The game links the engine with file:.., so it builds against the dist made above.
+            - name: Install game dependencies
+              run: cd game && npm install
+            - name: Build game (tsc + vite)
+              run: cd game && npm run build
