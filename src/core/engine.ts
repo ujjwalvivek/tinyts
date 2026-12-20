@@ -32,6 +32,14 @@ export interface EngineConfig {
     scaleMode?: ScaleMode;
     /** Enable nearest-neighbor scaling (default true). */
     pixelated?: boolean;
+    /**
+     * Element to put the canvas in. The canvas then fits that element (watched
+     * with a ResizeObserver) instead of the window. Default: `document.body`,
+     * sized to the window.
+     */
+    parent?: HTMLElement;
+    /** Use this canvas instead of creating one. Pair with `parent` to size it to its container. */
+    canvas?: HTMLCanvasElement;
     /** Use WebGL renderer instead of Canvas2D. */
     webgl?: boolean;
     /** Default import only, when `renderers` isn't set: `true` tries WebGPU, then WebGL2. */
@@ -139,6 +147,8 @@ export class Engine {
 
         this.canvasManager = new CanvasManager({
             size: config.size,
+            parent: config.parent,
+            canvas: config.canvas,
             scaleMode: config.scaleMode,
             pixelated: config.pixelated,
         });
@@ -199,6 +209,9 @@ export class Engine {
         this.stats.avgFps = this.stats.fps;
         this.stats.frameMs = frameDt * 1000;
 
+        // Poll gamepads once per frame, before anything reads input.
+        this.inputManager.updateGamepad();
+
         this.tweenManager.update(frameDt);
 
         for (const plugin of this.plugins) {
@@ -212,15 +225,17 @@ export class Engine {
         this.accumulator += frameDt;
         let steps = 0;
 
-        this.inputManager.updateGamepad();
-
         while (this.accumulator >= fixedDt && steps < maxSteps) {
             this.config.update?.(fixedDt);
             this.accumulator -= fixedDt;
             steps++;
             this.frameCount++;
             this.time += fixedDt;
+            // A press is seen by one fixed step, not every step this frame.
+            if (steps === 1) this.inputManager.stashTransient();
         }
+        // Render still sees this frame's presses, as before.
+        this.inputManager.restoreTransient();
 
         this.stats.fixedSteps = steps;
         this.alpha = this.accumulator / fixedDt;

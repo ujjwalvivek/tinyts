@@ -3,6 +3,9 @@ import { activeEngine } from "./engine";
 
 const globalActionMap: Record<string, string[]> = {};
 
+/** Radial dead zone applied to gamepad sticks. */
+const STICK_DEAD_ZONE = 0.15;
+
 export type TouchControlsVisibility = "auto" | "always" | "never";
 
 // Touch-control styles, kept as short CSS strings to save bundle size.
@@ -56,6 +59,16 @@ export class InputManager {
     /** Active gamepad index, or -1 if none. */
     gamepadIndex = -1;
 
+    /** Last polled pressed state of the active gamepad's buttons. */
+    private padButtons: boolean[] = [];
+    /** Transient bits held back while extra fixed steps run (see stashTransient). */
+    private stashedKeys: Record<string, number> = {};
+    private stashedActions: Record<string, number> = {};
+    private stashedMousePressed = 0;
+    private stashedMouseReleased = 0;
+    private stashedWheel = 0;
+    private hasStash = false;
+
     private touchControlsRoot: HTMLElement | null = null;
     private touchControlButtons: TouchControlButtonInternal[] = [];
     private touchCodeCounts: Record<string, number> = {};
@@ -102,7 +115,8 @@ export class InputManager {
         canvas.style.outline = "none";
         canvas.addEventListener("mousemove", this.onMouseMoveBound);
         canvas.addEventListener("mousedown", this.onMouseDownBound);
-        canvas.addEventListener("mouseup", this.onMouseUpBound);
+        // On window so a button released outside the canvas still lets go.
+        window.addEventListener("mouseup", this.onMouseUpBound);
         canvas.addEventListener("wheel", this.onWheelBound, { passive: true });
 
         canvas.addEventListener("touchstart", this.onTouchStartBound, {
@@ -149,6 +163,7 @@ export class InputManager {
 
     private onMouseUp(e: MouseEvent): void {
         const btn = e.button;
+        if (!(this.mouseBtnDown & (1 << btn))) return;
         this.mouseBtnDown &= ~(1 << btn);
         this.mouseBtnReleased |= 1 << btn;
 
@@ -444,34 +459,105 @@ export class InputManager {
         return true;
     }
 
-    /** Update gamepad button and axis states. */
+    /**
+     * Poll gamepads once and route the active pad's buttons through the same
+     * press/release path as keys, so `Gamepad{i}` codes and bound actions update.
+     * The engine calls this once per frame.
+     */
     updateGamepad(): void {
-        if (typeof navigator.getGamepads !== "function") return;
-
-        const gamepads = navigator.getGamepads();
-        for (const gp of gamepads) {
-            if (!gp) continue;
-            this.gamepadIndex = gp.index;
-
-            for (let i = 0; i < gp.buttons.length; i++) {
-                const pressed = gp.buttons[i].pressed;
-                const code = `Gamepad${i}`;
-                const wasDown = (this.keyboardState[code] ?? 0) & 1;
-
-                if (pressed && !wasDown) {
-                    this.keyboardState[code] =
-                        (this.keyboardState[code] ?? 0) | 3;
-                } else if (pressed) {
-                    this.keyboardState[code] =
-                        (this.keyboardState[code] ?? 0) | 1;
-                } else if (wasDown) {
-                    this.keyboardState[code] =
-                        (this.keyboardState[code] ?? 0) & ~1;
-                    this.keyboardState[code] =
-                        (this.keyboardState[code] ?? 0) | 4;
-                }
-            }
+        if (
+            typeof navigator === "undefined" ||
+            typeof navigator.getGamepads !== "function"
+        ) {
+            return;
         }
+
+        const pad = this.pickGamepad(navigator.getGamepads());
+        const buttons = pad?.buttons;
+        const count = Math.max(this.padButtons.length, buttons?.length ?? 0);
+        for (let i = 0; i < count; i++) {
+            const pressed = buttons?.[i]?.pressed ?? false;
+            if (pressed === (this.padButtons[i] ?? false)) continue;
+            this.padButtons[i] = pressed;
+            if (pressed) this.pressCode(`Gamepad${i}`);
+            else this.releaseCode(`Gamepad${i}`);
+        }
+        this.gamepadIndex = pad ? pad.index : -1;
+    }
+
+    /**
+     * Choose one pad: stay on the current pad while it has input, switch to
+     * another pad when it gets input, otherwise prefer a "standard" mapping.
+     * Reading one pad keeps a second (or phantom) device from fighting it.
+     */
+    private pickGamepad(pads: ArrayLike<Gamepad | null>): Gamepad | null {
+        let current: Gamepad | null = null;
+        let withInput: Gamepad | null = null;
+        let standard: Gamepad | null = null;
+        let first: Gamepad | null = null;
+        for (let i = 0; i < pads.length; i++) {
+            const gp = pads[i];
+            if (!gp || gp.connected === false) continue;
+            first ??= gp;
+            if (!standard && gp.mapping === "standard") standard = gp;
+            if (gp.index === this.gamepadIndex) current = gp;
+            else if (!withInput && gamepadHasInput(gp)) withInput = gp;
+        }
+        if (current && gamepadHasInput(current)) return current;
+        return withInput ?? current ?? standard ?? first;
+    }
+
+    /**
+     * Hold back this frame's pressed/released bits after the first fixed step,
+     * so later steps in the same frame don't see the same press again.
+     * Call `restoreTransient` before rendering.
+     */
+    stashTransient(): void {
+        for (const code in this.keyboardState) {
+            const bits = this.keyboardState[code] & 6;
+            if (!bits) continue;
+            this.stashedKeys[code] = bits;
+            this.keyboardState[code] &= 1;
+        }
+        for (const name in this.actionState) {
+            const bits = this.actionState[name] & 6;
+            if (!bits) continue;
+            this.stashedActions[name] = bits;
+            this.actionState[name] &= 1;
+        }
+        this.stashedMousePressed = this.mouseBtnPressed;
+        this.stashedMouseReleased = this.mouseBtnReleased;
+        this.stashedWheel = this.mouseWheelDelta;
+        this.mouseBtnPressed = 0;
+        this.mouseBtnReleased = 0;
+        this.mouseWheelDelta = 0;
+        this.hasStash = true;
+    }
+
+    /** Put back bits held by `stashTransient`, so render sees this frame's presses. */
+    restoreTransient(): void {
+        if (!this.hasStash) return;
+        for (const code in this.stashedKeys) {
+            this.keyboardState[code] =
+                (this.keyboardState[code] ?? 0) | this.stashedKeys[code];
+        }
+        for (const name in this.stashedActions) {
+            this.actionState[name] =
+                (this.actionState[name] ?? 0) | this.stashedActions[name];
+        }
+        this.mouseBtnPressed |= this.stashedMousePressed;
+        this.mouseBtnReleased |= this.stashedMouseReleased;
+        this.mouseWheelDelta += this.stashedWheel;
+        this.clearStash();
+    }
+
+    private clearStash(): void {
+        for (const code in this.stashedKeys) delete this.stashedKeys[code];
+        for (const name in this.stashedActions) delete this.stashedActions[name];
+        this.stashedMousePressed = 0;
+        this.stashedMouseReleased = 0;
+        this.stashedWheel = 0;
+        this.hasStash = false;
     }
 
     /** Reset all input states. */
@@ -493,6 +579,8 @@ export class InputManager {
         this.touchX = 0;
         this.touchY = 0;
         this.gamepadIndex = -1;
+        this.padButtons = [];
+        this.clearStash();
     }
 
     /** Clear single-frame transition states (pressed and released). */
@@ -517,7 +605,7 @@ export class InputManager {
         const canvas = this.canvasManager.canvas;
         canvas.removeEventListener("mousemove", this.onMouseMoveBound);
         canvas.removeEventListener("mousedown", this.onMouseDownBound);
-        canvas.removeEventListener("mouseup", this.onMouseUpBound);
+        window.removeEventListener("mouseup", this.onMouseUpBound);
         canvas.removeEventListener("wheel", this.onWheelBound);
 
         canvas.removeEventListener("touchstart", this.onTouchStartBound);
@@ -603,7 +691,6 @@ export function bindAction(name: string, keys: string | string[]): void {
 export function actionDown(name: string): boolean {
     const mgr = activeEngine?.inputManager;
     if (!mgr) return false;
-    mgr.updateGamepad();
     const state = mgr.actionState[name] ?? 0;
     if (state & 1) return true;
 
@@ -627,7 +714,6 @@ export function actionDown(name: string): boolean {
 export function actionPressed(name: string): boolean {
     const mgr = activeEngine?.inputManager;
     if (!mgr) return false;
-    mgr.updateGamepad();
     const state = mgr.actionState[name] ?? 0;
     if (state & 2) return true;
 
@@ -651,7 +737,6 @@ export function actionPressed(name: string): boolean {
 export function actionReleased(name: string): boolean {
     const mgr = activeEngine?.inputManager;
     if (!mgr) return false;
-    mgr.updateGamepad();
     const state = mgr.actionState[name] ?? 0;
     if (state & 4) return true;
 
@@ -675,7 +760,6 @@ export function actionReleased(name: string): boolean {
 export function gamepadIsDown(button: number): boolean {
     const mgr = activeEngine?.inputManager;
     if (!mgr) return false;
-    mgr.updateGamepad();
     return (mgr.keyboardState[`Gamepad${button}`] ?? 0) & 1 ? true : false;
 }
 
@@ -700,9 +784,10 @@ export function gamepadStick(stick: number): { x: number; y: number } {
             result.y = gp.axes[3] ?? 0;
         }
 
-        const deadZone = 0.15;
-        if (Math.abs(result.x) < deadZone) result.x = 0;
-        if (Math.abs(result.y) < deadZone) result.y = 0;
+        if (Math.hypot(result.x, result.y) < STICK_DEAD_ZONE) {
+            result.x = 0;
+            result.y = 0;
+        }
         break;
     }
     return result;
@@ -744,6 +829,20 @@ function mouseButtonFromCode(code: string): number | null {
     if (!code.startsWith("Mouse")) return null;
     const button = Number(code.slice(5));
     return Number.isInteger(button) && button >= 0 ? button : null;
+}
+
+/** A button is pressed, or (on a standard mapping) a stick is pushed. */
+function gamepadHasInput(gp: Gamepad): boolean {
+    for (const button of gp.buttons) {
+        if (button?.pressed) return true;
+    }
+    if (gp.mapping !== "standard") return false;
+    for (let a = 0; a + 1 < Math.min(gp.axes.length, 4); a += 2) {
+        if (Math.hypot(gp.axes[a], gp.axes[a + 1]) >= STICK_DEAD_ZONE) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function normalizeKeys(keys: string | string[]): string[] {
