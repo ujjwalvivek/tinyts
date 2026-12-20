@@ -37,16 +37,15 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
 
 Defined in [engine.ts](src/core/engine.ts)
 
-- **`engineStart(config: EngineConfig): void`**
-  Starts the game loop with fixed-timestep updates and variable rendering.
+- **`engineStart(config: EngineConfig): Engine`**
+  Starts the game loop with fixed-timestep updates and variable rendering, and returns the engine. Only one engine runs at a time: if one is already running, it's returned unchanged.
 - **`EngineConfig`**
   Engine startup configuration:
-  `{ size: { width: number, height: number }, scaleMode?: ScaleMode, pixelated?: boolean, parent?: HTMLElement, canvas?: HTMLCanvasElement, webgl?: boolean, webgpu?: boolean, fixedHz?: number, maxSteps?: number, maxFrameDt?: number, update?: (dt: number) => void, render?: (alpha: number) => void }`
+  `{ size: { width: number, height: number }, scaleMode?: ScaleMode, pixelated?: boolean, parent?: HTMLElement, canvas?: HTMLCanvasElement, renderers?: RendererBackend[], webgl?: boolean, webgpu?: boolean, post?: PostProcessingConfig, fixedHz?: number, maxSteps?: number, maxFrameDt?: number, update?: (dt: number) => void, render?: (alpha: number) => void }`
 
   Pass `parent` to put the canvas in that element and fit it to the element's size (tracked with a `ResizeObserver`). Without it the canvas goes in `document.body` and fits the window. A parent with no height of its own gets one from its width. Pass `canvas` to use an existing canvas element.
 
-  Set `webgpu: true` to try the optimized WebGPU renderer first. If WebGPU is unavailable, TinyTS falls back to WebGL2 when `webgl` is also true, then Canvas2D.
-  Renderers: the default import tries WebGPU, then WebGL2, then Canvas2D. Without `renderers`, `webgl: true` tries WebGL2 then Canvas2D, and `webgl: false` uses Canvas2D only.
+  Renderers: the default import tries WebGPU, then WebGL2, then Canvas2D. Without `renderers`, `webgl: true` tries WebGL2 then Canvas2D, `webgl: false` uses Canvas2D only, and `webgpu: true` keeps the full chain.
   To ship less, import from `@ujjwalvivek/tinyts/core` (Canvas2D only) and list the GPU renderers you want, in the order to try them:
   ```ts
   import { engineStart } from "@ujjwalvivek/tinyts/core";
@@ -54,10 +53,11 @@ Defined in [engine.ts](src/core/engine.ts)
   import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
   engineStart({ size, renderers: [webgpuRenderer, webgl2Renderer] }); // Canvas2D is always the last fallback
   ```
+  With the `core` import, `webgl` and `webgpu` do nothing (a warning says so); use `renderers`.
 - **`engineStop(): void`**
   Stops the running game loop and safely cleans up canvas, input, and audio contexts.
-- **`getActiveEngine(): Engine | undefined`**
-  Retrieves the currently running Engine instance.
+- **`getActiveEngine(): Engine | null`**
+  Returns the running engine, or `null` when none is running.
 - **`stats`**
   Global object showing current performance metrics:
   `{ fps: number, avgFps: number, frameMs: number, fixedSteps: number, fixedHz: number }`
@@ -271,8 +271,9 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
 - **`RendererStats`**
   Renderer instrumentation snapshot:
   `{ drawCalls: number, batchFlushes: number, textureSwitches: number, shapeSwitches: number, quads: number, overlayLineCalls: number, overlayTextCalls: number }`
+  `overlayLineCalls` and `overlayTextCalls` are always 0 now that text and lines draw inside every renderer; they're kept so existing code still compiles.
 - **Render backends**
-  `Renderer.type` can be `"canvas2d"`, `"webgl2"`, or `"webgpu"`. The WebGPU backend is highly optimized (using instanced rendering and a texture atlas) and targets the primary batched canvas path.
+  `Renderer.type` can be `"canvas2d"`, `"webgl2"`, or `"webgpu"`. WebGPU uses instanced rendering and a texture atlas; WebGL2 batches quads. `webgl2Renderer` and `webgpuRenderer` are `RendererBackend` values you can pass in `renderers`.
 
 ### Post Processing
 
