@@ -1,4 +1,16 @@
-# TinyTS v0.2.2 - Release Notes
+# TinyTS Release Notes
+
+## Unreleased
+
+- Renderers: the default import now tries WebGPU, then WebGL2, then Canvas2D. `@ujjwalvivek/tinyts/core` ships Canvas2D only, and `@ujjwalvivek/tinyts/webgl2` and `@ujjwalvivek/tinyts/webgpu` add GPU renderers through the new `renderers` option.
+- Text and lines draw inside the WebGL2 and WebGPU batches, so they layer with sprites. Semi-transparent colours, upside-down WebGL2 sprites and WebGPU framebuffers are fixed.
+- Canvas: new `parent` and `canvas` options; the canvas fits its container instead of the window.
+- Input: presses count once per frame, a second gamepad no longer flickers, and releasing the mouse outside the canvas no longer sticks.
+- `engineStop()` frees GPU resources; colours accept `rgb()`, `hsl()` and CSS names; the voice limit counts stopped voices correctly; the font no longer requests missing files.
+- `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
+- CI runs on pull requests and builds the game.
+
+## v0.2.1
 
 - Exported `Voice` class, `Renderer`, `SpriteOptions`, `TextOptions`, `InputManager`, `CanvasManager`, `CanvasOptions`, `CanvasResizeListener`, `TweenManager`, `ParticleShape`, `ColorStop`, `Point2D`, and `QueryConfig` for generated docs.
 - Added `deploy` script to build game, stage docs, and serve locally.

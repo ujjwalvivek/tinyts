@@ -42,14 +42,14 @@
         "prebuild:global": "npm run build:font-embed",
         "prebuild:cjs": "npm run build:font-embed",
         "prebuild:min": "npm run build:font-embed",
-        "build": "npm run build:types && npm run build:esm && npm run build:global && npm run build:min && npm run build:fonts && npm run docs",
+        "build": "npm run build:types && npm run build:esm && npm run build:global && npm run build:cjs && npm run build:min && npm run build:fonts && npm run docs",
         "build:esm": "esbuild src/index.ts --bundle --format=esm --outfile=dist/tinyts.esm.js && esbuild src/index.ts src/core.ts src/webgl2.ts src/webgpu.ts --bundle --splitting --format=esm --outdir=dist/esm --chunk-names=chunks/[name]-[hash]",
         "build:global": "esbuild src/index.ts --bundle --format=iife --global-name=tinyts --footer:js=\"for(var _k in tinyts)globalThis[_k]=tinyts[_k]\" --outfile=dist/tinyts.js",
         "build:cjs": "esbuild src/index.ts --bundle --format=cjs --outfile=dist/tinyts.cjs",
         "build:min": "esbuild src/index.ts --bundle --format=iife --global-name=tinyts --minify --footer:js=\"for(var _k in tinyts)globalThis[_k]=tinyts[_k]\" --outfile=dist/tinyts.min.js && esbuild src/index.ts --bundle --format=esm --minify --outfile=dist/tinyts.esm.min.js",
         "build:fonts": "mkdir -p dist/font && cp src/font/tinyTS.woff2 dist/font/tinyTS.woff2",
         "build:types": "tsc --emitDeclarationOnly --outDir dist",
-        "build:all": "npm run build && npm run build:cjs && npm run size",
+        "build:all": "npm run build && npm run size",
         "game:build": "cd game && npm run build",
         "game:dev": "cd game && npm run dev",
         "pretest": "npm run build:esm && npm run build:global && npm run build:cjs",
@@ -58,7 +58,7 @@
         "size": "esbuild src/index.ts --bundle --format=esm --minify --outfile=/dev/null 2>&1 || true",
         "serve": "python3 -m http.server 8000 -d docs",
         "docs": "typedoc && mkdir -p docs/examples docs/dist && cp -r examples/. docs/examples/ && cp -r dist/. docs/dist/",
-        "deploy": "npm run docs && cd game && npm run build && cd .. && rm -rf docs/game && cp -r game/dist docs/game && python3 -m http.server 8000 -d docs"
+        "preview": "npm run docs && cd game && npm run build && cd .. && rm -rf docs/game && cp -r game/dist docs/game && python3 -m http.server 8000 -d docs"
     },
     "devDependencies": {
         "@types/node": "^25.9.1",
