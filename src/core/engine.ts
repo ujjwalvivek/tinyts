@@ -32,6 +32,14 @@ export interface EngineConfig {
     scaleMode?: ScaleMode;
     /** Enable nearest-neighbor scaling (default true). */
     pixelated?: boolean;
+    /**
+     * Element to put the canvas in. The canvas then fits that element (watched
+     * with a ResizeObserver) instead of the window. Default: `document.body`,
+     * sized to the window.
+     */
+    parent?: HTMLElement;
+    /** Use this canvas instead of creating one. Pair with `parent` to size it to its container. */
+    canvas?: HTMLCanvasElement;
     /** Use WebGL renderer instead of Canvas2D. */
     webgl?: boolean;
     /** Try WebGPU renderer before WebGL2/Canvas2D. */
@@ -131,6 +139,8 @@ export class Engine {
 
         this.canvasManager = new CanvasManager({
             size: config.size,
+            parent: config.parent,
+            canvas: config.canvas,
             scaleMode: config.scaleMode,
             pixelated: config.pixelated,
         });

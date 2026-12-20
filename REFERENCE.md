@@ -41,7 +41,10 @@ Defined in [engine.ts](src/core/engine.ts)
   Starts the game loop with fixed-timestep updates and variable rendering.
 - **`EngineConfig`**
   Engine startup configuration:
-  `{ size: { width: number, height: number }, scaleMode?: ScaleMode, pixelated?: boolean, webgl?: boolean, webgpu?: boolean, fixedHz?: number, maxSteps?: number, maxFrameDt?: number, update?: (dt: number) => void, render?: (alpha: number) => void }`
+  `{ size: { width: number, height: number }, scaleMode?: ScaleMode, pixelated?: boolean, parent?: HTMLElement, canvas?: HTMLCanvasElement, webgl?: boolean, webgpu?: boolean, fixedHz?: number, maxSteps?: number, maxFrameDt?: number, update?: (dt: number) => void, render?: (alpha: number) => void }`
+
+  Pass `parent` to put the canvas in that element and fit it to the element's size (tracked with a `ResizeObserver`). Without it the canvas goes in `document.body` and fits the window. A parent with no height of its own gets one from its width. Pass `canvas` to use an existing canvas element.
+
   Set `webgpu: true` to try the optimized WebGPU renderer first. If WebGPU is unavailable, TinyTS falls back to WebGL2 when `webgl` is also true, then Canvas2D.
 - **`engineStop(): void`**
   Stops the running game loop and safely cleans up canvas, input, and audio contexts.
