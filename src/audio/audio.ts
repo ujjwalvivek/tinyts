@@ -146,6 +146,8 @@ export class Voice {
     loop: boolean;
     /** Base oscillator frequency (for setPitch on synth sounds) */
     _baseFreq: number = 0;
+    /** Set by the manager so a stopped voice leaves its list at once. */
+    _onStop: (() => void) | null = null;
 
     constructor(
         ctx: AudioContext,
@@ -195,6 +197,9 @@ export class Voice {
         } catch {}
         this.handle._done = true;
         this.handle._voice = null;
+        const onStop = this._onStop;
+        this._onStop = null;
+        onStop?.();
     }
 }
 
@@ -324,7 +329,7 @@ export class AudioManager {
 
     /** Stop all active sounds with a matching tag. */
     stopSoundsWithTag(tag: string): void {
-        for (const v of this._voices) {
+        for (const v of [...this._voices]) {
             if (v.tag === tag) v.stop();
         }
     }
@@ -354,8 +359,10 @@ export class AudioManager {
 
     _addVoice(voice: Voice): void {
         this._voices.push(voice);
+        voice._onStop = () => this._removeVoice(voice);
 
-        // Voice stealing
+        // Voice stealing: stopped voices leave the list, so this always
+        // steals one that is still playing.
         if (this._voices.length > this.maxVoices) {
             for (const v of this._voices) {
                 if (!v.loop) {

@@ -372,6 +372,7 @@ export class WebGPURenderer implements Renderer {
     // Lifecycle flags
     private ready = false;
     private initializing = false;
+    private destroyed = false;
     private warned = false;
     private configuredWidth = 0;
     private configuredHeight = 0;
@@ -436,6 +437,7 @@ export class WebGPURenderer implements Renderer {
             this.activateFallback(`requestAdapter() failed: ${String(err)}`);
             return;
         }
+        if (this.destroyed) return;
         if (!adapter) {
             this.activateFallback("requestAdapter() returned null");
             return;
@@ -445,6 +447,12 @@ export class WebGPURenderer implements Renderer {
             this.device = await adapter.requestDevice();
         } catch (err) {
             this.activateFallback(`requestDevice() failed: ${String(err)}`);
+            return;
+        }
+        // engineStop() ran while the device was being requested.
+        if (this.destroyed) {
+            this.device.destroy?.();
+            this.device = null;
             return;
         }
 
@@ -575,6 +583,7 @@ export class WebGPURenderer implements Renderer {
     }
 
     private activateFallback(reason: string): void {
+        if (this.destroyed) return;
         this.warnUnavailable(reason);
         if (this.fallback) return;
         try {
@@ -1207,6 +1216,37 @@ export class WebGPURenderer implements Renderer {
 
     private destroyPostTarget(target: WebGPUPostTarget | null): void {
         target?.texture?.destroy?.();
+    }
+
+    /** Destroy textures and buffers, then the device (or the fallback renderer). */
+    destroy(): void {
+        this.destroyed = true;
+        this.ready = false;
+        this.fallback?.destroy();
+        this.fallback = null;
+        this.destroyPostTarget(this.sceneTarget);
+        this.destroyPostTarget(this.bloomA);
+        this.destroyPostTarget(this.bloomB);
+        this.sceneTarget = this.bloomA = this.bloomB = null;
+        this.atlasTexture?.destroy?.();
+        for (const buffer of [
+            this.indexBuffer,
+            this.uniformBuffer,
+            this.brightUniformBuffer,
+            this.blurUniformBuffer,
+            this.compositeUniformBuffer,
+            this.instanceBuffer,
+        ]) {
+            buffer?.destroy?.();
+        }
+        this.context?.unconfigure?.();
+        this.device?.destroy?.();
+        this.atlasTexture = this.atlasView = this.bindGroup = null;
+        this.indexBuffer = this.uniformBuffer = this.instanceBuffer = null;
+        this.brightUniformBuffer = this.blurUniformBuffer = null;
+        this.compositeUniformBuffer = null;
+        this.commandEncoder = this.pass = null;
+        this.context = this.device = null;
     }
 
     private renderPostProcessing(): void {
