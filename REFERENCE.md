@@ -43,6 +43,14 @@ Defined in [engine.ts](src/core/engine.ts)
   Engine startup configuration:
   `{ size: { width: number, height: number }, scaleMode?: ScaleMode, pixelated?: boolean, webgl?: boolean, webgpu?: boolean, fixedHz?: number, maxSteps?: number, maxFrameDt?: number, update?: (dt: number) => void, render?: (alpha: number) => void }`
   Set `webgpu: true` to try the optimized WebGPU renderer first. If WebGPU is unavailable, TinyTS falls back to WebGL2 when `webgl` is also true, then Canvas2D.
+  Renderers: the default import tries WebGPU, then WebGL2, then Canvas2D. Without `renderers`, `webgl: true` tries WebGL2 then Canvas2D, and `webgl: false` uses Canvas2D only.
+  To ship less, import from `@ujjwalvivek/tinyts/core` (Canvas2D only) and list the GPU renderers you want, in the order to try them:
+  ```ts
+  import { engineStart } from "@ujjwalvivek/tinyts/core";
+  import { webgpuRenderer } from "@ujjwalvivek/tinyts/webgpu";
+  import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
+  engineStart({ size, renderers: [webgpuRenderer, webgl2Renderer] }); // Canvas2D is always the last fallback
+  ```
 - **`engineStop(): void`**
   Stops the running game loop and safely cleans up canvas, input, and audio contexts.
 - **`getActiveEngine(): Engine | undefined`**
