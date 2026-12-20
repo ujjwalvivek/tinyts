@@ -1,7 +1,7 @@
 {
     "entryPoints": ["src/index.ts"],
     "out": "docs",
-    "projectDocuments": ["REFERENCE.md", "TUTORIAL.md"],
+    "projectDocuments": ["REFERENCE.md", "TUTORIAL.md", "ENGINE.md"],
     "customCss": "examples/public/customStyle.css",
     "customJs": "examples/public/customTheme.js",
     "navigationLinks": {
