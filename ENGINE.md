@@ -129,7 +129,7 @@ Entities are numbers; components are class instances stored per component type.
 
 ## 11. Particles
 
-One `ParticleSystem` per engine, reached with `getActiveEngine().particleSystem` or the `emitParticles` / `updateParticles` / `renderParticles` helpers.
+One `ParticleSystem` per engine, reached with `getActiveEngine().particleSystem` or the `emitParticles` / `updateParticles` / `renderParticles` helpers. The engine updates it every fixed step and draws it at the end of the frame, unless the game already called `updateParticles` or `renderParticles` itself that step or frame; call `renderParticles()` yourself to put particles inside the camera or under the HUD.
 
 - **Pool:** every particle lives in one shared array. Dead particles go on a free list, so spawning reuses a slot instead of allocating, and nothing is created per frame once the pool has grown.
 - **Emitters:** `addEmitter(config)` returns an emitter that bursts `count` particles, or emits `rate` per second until `.stop()`. `area` spreads the spawn point over a box (rain, snow), and `prewarm` runs it ahead so a continuous effect starts full.
@@ -152,10 +152,10 @@ Minified and gzipped with esbuild (level 9), exporting the whole API from each e
 
 | Build                      | Minified | Gzipped |
 | -------------------------- | -------- | ------- |
-| Default (all renderers)    | 154 KB   | 46.6 KB |
-| `core` (Canvas2D only)     | 98 KB    | 32.6 KB |
-| `core` + WebGL2            | 125 KB   | 40.0 KB |
-| `core` + WebGPU            | 128 KB   | 41.3 KB |
+| Default (all renderers)    | 160 KB   | 48.6 KB |
+| `core` (Canvas2D only)     | 102 KB   | 34.0 KB |
+| `core` + WebGL2            | 131 KB   | 41.7 KB |
+| `core` + WebGPU            | 134 KB   | 43.0 KB |
 
 ### Draw calls per frame
 
