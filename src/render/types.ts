@@ -180,6 +180,8 @@ export interface Renderer {
     getStats(): RendererStats;
     /** Configure post-processing. Unsupported backends may ignore this. */
     setPostProcessing(config?: PostProcessingConfig): void;
+    /** Release GPU resources (textures, buffers, programs, device). Called by `engineStop()`. */
+    destroy(): void;
 
     /** Apply camera transform (center position and zoom). */
     setTransform(pos: Vec2, zoom: number): void;

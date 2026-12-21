@@ -11,73 +11,9 @@ import type {
     PostProcessingConfig,
 } from "./types";
 import { preloadDefaultFontFace } from "./font";
-import { WebGL2Renderer } from "./rendererWebGL2";
+import { WebGL2Renderer, probeWebGL2 } from "./rendererWebGL2";
 import { WebGPURenderer } from "./rendererWebGPU";
 import { Canvas2DRenderer } from "./rendererCanvas2d";
-
-/**
- * Test WebGL2 shader compilation and context creation on a throwaway canvas.
- * Returns true if the full pipeline (context → compile → link) works,
- * without touching the real game canvas at all.
- * Creates a throwaway canvas + context, compiles + links the shaders,
- * then discards it. Returns true on success.
- */
-function probeWebGL2Shaders(): boolean {
-    const c = document.createElement("canvas");
-    // Some browsers require the canvas to be in the DOM for getContext
-    c.width = 2;
-    c.height = 2;
-    const gl = c.getContext("webgl2", {
-        alpha: false,
-        antialias: false,
-        premultipliedAlpha: false,
-    });
-    if (!gl) return false;
-
-    try {
-        // Use shader source strings directly (same as WebGL2Renderer)
-        const vs = `#version 300 es\nin vec2 aPos;\nin vec2 aUV;\nin vec4 aColor;\nuniform vec2 uViewSize;\nuniform vec3 uCamera;\nout vec2 vUV;\nout vec4 vColor;\nvoid main() { vec2 s = (aPos - uCamera.xy) * uCamera.z; vec2 c = s / uViewSize * 2.0; gl_Position = vec4(c.x, -c.y, 0.0, 1.0); vUV = aUV; vColor = aColor; }`;
-        const fs = `#version 300 es\nprecision mediump float;\nin vec2 vUV;\nin vec4 vColor;\nuniform sampler2D uTex;\nuniform int uUseTex;\nuniform int uShape;\nuniform vec4 uShapeParams;\nuniform vec2 uPixelScale;\nout vec4 fragColor;\nvoid main() {\n  vec4 base = texture(uTex, vUV);\n  if (uUseTex == 1) { base *= vColor; } else { base = vColor; }\n  vec2 d = abs(vUV - 0.5);\n  float aa = 2.0 / (uPixelScale.x + uPixelScale.y);\n  aa = clamp(aa, 0.0005, 0.05);\n  if (uShape == 1) {\n    float dist = length(vUV - 0.5);\n    base.a *= 1.0 - smoothstep(0.5 - aa, 0.5 + aa, dist);\n  } else if (uShape == 2) {\n    vec2 t = uShapeParams.xy;\n    vec2 inner = 0.5 - t;\n    float outer = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, max(d.x, d.y));\n    float holeX = smoothstep(inner.x - aa, inner.x + aa, d.x);\n    float holeY = smoothstep(inner.y - aa, inner.y + aa, d.y);\n    base.a *= outer * (1.0 - (1.0 - holeX) * (1.0 - holeY));\n  } else if (uShape == 3) {\n    float dist = length(vUV - 0.5);\n    float t = uShapeParams.x;\n    float outerEdge = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, dist);\n    float innerEdge = smoothstep(0.5 - t - aa, 0.5 - t + aa, dist);\n    base.a *= outerEdge * innerEdge;\n  }\n  if (base.a < 0.0039) discard;\n  fragColor = base;\n}`;
-
-        const vsShader = gl.createShader(gl.VERTEX_SHADER)!;
-        gl.shaderSource(vsShader, vs);
-        gl.compileShader(vsShader);
-        if (!gl.getShaderParameter(vsShader, gl.COMPILE_STATUS)) {
-            console.warn(
-                "[tinyts] VS compile error:",
-                gl.getShaderInfoLog(vsShader),
-            );
-            return false;
-        }
-
-        const fsShader = gl.createShader(gl.FRAGMENT_SHADER)!;
-        gl.shaderSource(fsShader, fs);
-        gl.compileShader(fsShader);
-        if (!gl.getShaderParameter(fsShader, gl.COMPILE_STATUS)) {
-            console.warn(
-                "[tinyts] FS compile error:",
-                gl.getShaderInfoLog(fsShader),
-            );
-            return false;
-        }
-
-        const program = gl.createProgram()!;
-        gl.attachShader(program, vsShader);
-        gl.attachShader(program, fsShader);
-        gl.linkProgram(program);
-        const ok = !!gl.getProgramParameter(program, gl.LINK_STATUS);
-        if (!ok) {
-            console.warn(
-                "[tinyts] Program link error:",
-                gl.getProgramInfoLog(program),
-            );
-        }
-        return ok;
-    } catch (e) {
-        console.warn("[tinyts] Shader probe threw:", e);
-        return false;
-    }
-}
 
 /**
  * Create and configure the rendering backend.
@@ -139,7 +75,7 @@ export function createRenderer(
 
     if (options.webgl) {
         // Probe shaders first, BEFORE creating a WebGL context on the real canvas
-        if (!probeWebGL2Shaders()) {
+        if (!probeWebGL2()) {
             console.warn(
                 "[tinyts] WebGL2 shader probe failed - falling back to Canvas2D",
             );
