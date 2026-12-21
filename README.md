@@ -91,9 +91,11 @@ Follow these steps to scaffold a project from scratch:
 
     const pos = vec2(100, 100);
 
-    const engine = engineStart({
+    engineStart({
         size: { width: 480, height: 270 },
         pixelated: true,
+        // Put the canvas in #app and fit it to that element.
+        parent: document.getElementById("app")!,
         update(dt) {
             // Input tracking
             if (keyDown("KeyD") || keyDown("ArrowRight")) pos.x += 120 * dt;
@@ -104,15 +106,6 @@ Follow these steps to scaffold a project from scratch:
             drawRect(pos, vec2(16, 16), "#89b4fa"); // Draw player
         },
     });
-
-    // Mount engine canvas to index.html container
-    const container = document.querySelector("#app");
-    if (container) {
-        container.appendChild(engine.canvasManager.canvas);
-        if (engine.overlayCanvas) {
-            container.appendChild(engine.overlayCanvas);
-        }
-    }
     ```
 
     Update `index.html`:
@@ -136,18 +129,8 @@ Follow these steps to scaffold a project from scratch:
                     overflow: hidden;
                 }
                 #app {
-                    position: relative;
                     width: 100%;
                     height: 100%;
-                }
-                #app canvas {
-                    position: absolute;
-                    left: 50%;
-                    top: 50%;
-                    transform: translate(-50%, -50%);
-                    max-width: 95%;
-                    max-height: 95%;
-                    aspect-ratio: 16/9;
                 }
             </style>
         </head>
