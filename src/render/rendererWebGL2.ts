@@ -12,6 +12,7 @@ import type {
     FrameBuffer,
     RendererStats,
     PostProcessingConfig,
+    BlendMode,
 } from "./types";
 
 const VS = `#version 300 es
@@ -302,6 +303,7 @@ export class WebGL2Renderer implements Renderer {
     private boundFrameBuffer: FrameBuffer | null = null;
     /** Texture versions uploaded for canvases that change (glyph atlases). */
     private texVersions = new WeakMap<object, number>();
+    private blendMode: BlendMode = "normal";
     /** Framebuffers made with createFrameBuffer, freed by destroy(). */
     private userFrameBuffers = new Set<FrameBuffer>();
     private frameIndex = 0;
@@ -809,12 +811,25 @@ export class WebGL2Renderer implements Renderer {
     }
 
     /** Begin a new render frame. */
+    /** Set how following draws blend; flushes the batch when the mode changes. */
+    setBlendMode(mode: BlendMode): void {
+        if (mode === this.blendMode) return;
+        this.flush();
+        this.blendMode = mode;
+        // Colours leave the shader premultiplied, so ONE/ONE adds rgb * a.
+        this.gl.blendFunc(this.gl.ONE, mode === "add" ? this.gl.ONE : this.gl.ONE_MINUS_SRC_ALPHA);
+    }
+
     begin(): void {
         this.resetStats();
         this.frameIndex++;
         const state = getCanvasState();
         const gl = this.gl;
         gl.useProgram(this.program);
+        if (this.blendMode !== "normal") {
+            this.blendMode = "normal";
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
         if (state?.canvas === this.canvas) {
             this.viewWidth = state.logicalWidth;
             this.viewHeight = state.logicalHeight;

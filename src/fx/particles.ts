@@ -3,15 +3,44 @@ import { Color } from "../render/color";
 import {
     drawRect,
     drawCircle,
+    drawLine,
     drawSprite,
     getContext,
+    setBlendMode,
 } from "../render/renderer2d";
 import { activeEngine } from "../core/engine";
 
 // ─── Particle ──────────────────────────────────────────────────────────────
 
-/** Particle shape type. */
-export type ParticleShape = "rect" | "circle" | "streak";
+/** Particle shape type. `glow` is a soft round light that fades to its edge. */
+export type ParticleShape = "rect" | "circle" | "streak" | "glow";
+
+let _glowTex: HTMLCanvasElement | null = null;
+let _whiteTex: HTMLCanvasElement | null = null;
+/** White soft dot, tinted per particle on GPU renderers. */
+function glowTexture(): HTMLCanvasElement {
+    if (_glowTex) return _glowTex;
+    const c = document.createElement("canvas");
+    c.width = c.height = 32;
+    const g = c.getContext("2d")!;
+    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.35, "rgba(255,255,255,0.55)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 32, 32);
+    return (_glowTex = c);
+}
+/** One white pixel, for rotated rects on GPU renderers. */
+function whiteTexture(): HTMLCanvasElement {
+    if (_whiteTex) return _whiteTex;
+    const c = document.createElement("canvas");
+    c.width = c.height = 1;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 1, 1);
+    return (_whiteTex = c);
+}
 
 /** State of a single particle. */
 export interface Particle {
@@ -45,7 +74,7 @@ export interface Particle {
 export interface EmitterConfig {
     /** Particles emitted per second (0 or omit for burst-only). */
     rate?: number;
-    /** Particle shape: 'rect' (default), 'circle', or 'streak' (line along velocity). */
+    /** Particle shape: 'rect' (default), 'circle', 'streak' (line along velocity) or 'glow' (soft light; pair with `additive`). */
     shape?: ParticleShape;
     /** Burst count, or [min, max] range. */
     count?: number | [number, number];
@@ -85,6 +114,8 @@ export interface EmitterConfig {
     prewarm?: number;
     /** Static position or getter function for attached emitters. */
     pos?: Vec2 | (() => Vec2);
+    /** Spawn anywhere in a box this size, centred on `pos` (e.g. `vec2(480, 0)` for rain across the screen). */
+    area?: Vec2;
     /** Called every frame per live particle. */
     onParticleUpdate?: (p: Particle, dt: number) => void;
     /** Called when emitter is fully done (all particles dead). */
@@ -313,6 +344,15 @@ export class ParticleSystem {
                         this._rSize,
                     );
                 }
+            } else if (shape === "glow") {
+                const r = p.size / 2;
+                const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+                const rgb = `${Math.round(p.r * 255)},${Math.round(p.g * 255)},${Math.round(p.b * 255)}`;
+                grad.addColorStop(0, `rgba(${rgb},${p.a})`);
+                grad.addColorStop(0.35, `rgba(${rgb},${p.a * 0.55})`);
+                grad.addColorStop(1, `rgba(${rgb},0)`);
+                ctx.fillStyle = grad;
+                ctx.fillRect(p.x - r, p.y - r, p.size, p.size);
             } else if (shape === "circle") {
                 ctx.fillStyle = colorStr;
                 ctx.beginPath();
@@ -351,23 +391,55 @@ export class ParticleSystem {
     }
 
     /** Fallback for WebGL - basic rendering without rotation or shape extras. */
+    /** GPU renderers: same look as Canvas2D through the renderer API. */
     private _renderBasic(): void {
+        let additive = false;
+        const center = this._rPos;
         for (const p of this.pool) {
             if (!p.active) continue;
-
-            const half = p.size / 2;
-            this._rPos.set(p.x - half, p.y - half);
-            this._rSize.set(p.size, p.size);
+            const cfg = p.emitter?.config;
+            const add = cfg?.additive ?? false;
+            if (add !== additive) {
+                setBlendMode(add ? "add" : "normal");
+                additive = add;
+            }
             this._rColor.set(p.r, p.g, p.b, p.a);
+            const half = p.size / 2;
+            const shape = cfg?.shape ?? "rect";
 
-            if (p.emitter?.config.sprite) {
-                drawSprite(p.emitter.config.sprite, this._rPos, this._rSize);
-            } else if (p.emitter?.config.shape === "circle") {
-                drawCircle(this._rPos, half, this._rColor);
+            if (cfg?.sprite) {
+                this._rPos.set(p.x - half, p.y - half);
+                this._rSize.set(p.size, p.size);
+                drawSprite(cfg.sprite, this._rPos, this._rSize, {
+                    angle: p.rotation,
+                    color: this._rColor,
+                });
+            } else if (shape === "glow") {
+                this._rPos.set(p.x - half, p.y - half);
+                this._rSize.set(p.size, p.size);
+                drawSprite(glowTexture(), this._rPos, this._rSize, { color: this._rColor });
+            } else if (shape === "circle") {
+                center.set(p.x, p.y);
+                drawCircle(center, half, this._rColor);
+            } else if (shape === "streak") {
+                const len = p.size * 1.5;
+                this._rPos.set(p.x - p.dirX * len, p.y - p.dirY * len);
+                this._rSize.set(p.x + p.dirX * len, p.y + p.dirY * len);
+                drawLine(this._rPos, this._rSize, this._rColor, Math.max(0.5, p.size * 0.22));
+            } else if (p.rotation !== 0) {
+                this._rPos.set(p.x - half, p.y - half);
+                this._rSize.set(p.size, p.size);
+                drawSprite(whiteTexture(), this._rPos, this._rSize, {
+                    angle: p.rotation,
+                    color: this._rColor,
+                });
             } else {
+                this._rPos.set(p.x - half, p.y - half);
+                this._rSize.set(p.size, p.size);
                 drawRect(this._rPos, this._rSize, this._rColor);
             }
         }
+        if (additive) setBlendMode("normal");
     }
 
     /** Immediately kill all emitters and particles. */
@@ -442,9 +514,10 @@ export class ParticleSystem {
         p.maxLife = rand(life[0], life[1]);
         p.life = p.maxLife;
 
-        // Position
-        p.x = e.pos.x;
-        p.y = e.pos.y;
+        // Position, anywhere in `area` when set (rain, snow, embers)
+        const area = cfg.area;
+        p.x = e.pos.x + (area ? rand(-area.x / 2, area.x / 2) : 0);
+        p.y = e.pos.y + (area ? rand(-area.y / 2, area.y / 2) : 0);
 
         // Velocity
         const speed = cfg.speed ?? [20, 60];

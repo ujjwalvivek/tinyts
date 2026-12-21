@@ -8,6 +8,7 @@ import type {
     FrameBuffer,
     RendererStats,
     PostProcessingConfig,
+    BlendMode,
 } from "./types";
 import { preloadDefaultFontFace } from "./font";
 import type { RendererBackend } from "./types";
@@ -78,6 +79,14 @@ export function getActiveRenderer(): Renderer | null {
 /** Get the underlying rendering context. */
 export function getContext(): unknown {
     return getRenderer().getContext();
+}
+
+/**
+ * Set how following draws blend: `"add"` brightens what's underneath (glows,
+ * fire, sparks), `"normal"` covers it. Resets to normal each frame.
+ */
+export function setBlendMode(mode: BlendMode): void {
+    getRenderer().setBlendMode(mode);
 }
 
 /** Get per-frame renderer instrumentation counters. */
