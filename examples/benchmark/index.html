@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="description" content="TinyTS benchmark: set scenes on every renderer, with frame time and draw calls." />
+        <meta name="theme-color" content="#1e1e2e" />
+        <title>TinyTS - Benchmark</title>
+        <link rel="icon" href="../public/favicon.svg" type="image/svg+xml" />
+        <style>
+            @font-face {
+                font-family: "TinyTS";
+                src: url("../../dist/font/tinyTS.woff2") format("woff2");
+                font-weight: 100 900;
+                font-style: normal;
+                font-display: block;
+            }
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            html {
+                -webkit-text-size-adjust: 100%;
+                text-size-adjust: 100%;
+            }
+            body {
+                font-family: "TinyTS", monospace;
+                background: #1e1e2e;
+                color: #cdd6f4;
+                min-height: 100vh;
+                display: flex;
+                overflow: hidden;
+            }
+            #app {
+                display: flex;
+                width: 100vw;
+                height: 100vh;
+            }
+            #left {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+                background: #11111b;
+            }
+            #stage {
+                flex: 1;
+                min-height: 0;
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+            }
+            #stage canvas {
+                border: 2px dashed #cba6f7;
+            }
+            #stage-idle {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                color: #6c7086;
+                font-size: 12px;
+                letter-spacing: 2px;
+                text-transform: uppercase;
+                text-align: center;
+                pointer-events: none;
+            }
+            #stage-idle b {
+                color: #cdd6f4;
+                font-size: 26px;
+                letter-spacing: -1px;
+            }
+            #now {
+                height: 34px;
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                padding: 0 16px;
+                border-top: 1px solid #313244;
+                font-size: 10px;
+                color: #a6adc8;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+            }
+            #now .pill {
+                color: #11111b;
+                background: #cba6f7;
+                padding: 2px 8px;
+            }
+            #progress {
+                flex: 1;
+                height: 4px;
+                background: #313244;
+            }
+            #progress div {
+                height: 100%;
+                width: 0;
+                background: #a6e3a1;
+            }
+            #panel {
+                width: 620px;
+                height: 100%;
+                background: #181825;
+                border-left: 1px solid #313244;
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                overflow-y: auto;
+            }
+            h1 {
+                font-size: 22px;
+                font-weight: 800;
+                letter-spacing: -1px;
+            }
+            .sub {
+                font-size: 9px;
+                color: #a6adc8;
+                line-height: 1.6;
+            }
+            .label {
+                font-size: 8px;
+                text-transform: uppercase;
+                letter-spacing: 1.5px;
+                color: #b4befe;
+                margin-bottom: 6px;
+            }
+            .chips {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            .chip {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                background: #313244;
+                border: 1px solid #45475a;
+                padding: 5px 9px;
+                font-size: 9px;
+                cursor: pointer;
+                user-select: none;
+            }
+            .chip input {
+                accent-color: #cba6f7;
+            }
+            .chip.off {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            .row {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+            }
+            .btn {
+                background: #313244;
+                border: 1px solid #45475a;
+                color: #cdd6f4;
+                padding: 7px 14px;
+                cursor: pointer;
+                font-size: 9px;
+                font-family: "TinyTS", monospace;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+            }
+            .btn:hover {
+                border-color: #89b4fa;
+            }
+            .btn.primary {
+                background: #cba6f7;
+                border-color: #cba6f7;
+                color: #11111b;
+                font-weight: 700;
+            }
+            .btn:disabled {
+                opacity: 0.4;
+                cursor: default;
+            }
+            select {
+                background: #313244;
+                border: 1px solid #45475a;
+                color: #cdd6f4;
+                padding: 5px 6px;
+                font-size: 9px;
+                font-family: "TinyTS", monospace;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 9px;
+                table-layout: fixed;
+            }
+            th:first-child {
+                width: 24%;
+            }
+            th,
+            td {
+                border-bottom: 1px solid #313244;
+                padding: 7px 6px;
+                text-align: left;
+                vertical-align: top;
+            }
+            th {
+                color: #b4befe;
+                font-weight: 400;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                font-size: 8px;
+            }
+            td.scene {
+                color: #cdd6f4;
+            }
+            td.scene small {
+                display: block;
+                color: #6c7086;
+                margin-top: 3px;
+            }
+            .fps {
+                font-size: 13px;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+            .good {
+                color: #a6e3a1;
+            }
+            .ok {
+                color: #f9e2af;
+            }
+            .bad {
+                color: #f38ba8;
+            }
+            .dim {
+                color: #6c7086;
+            }
+            .bar {
+                height: 3px;
+                background: #313244;
+                margin: 4px 0;
+            }
+            .bar div {
+                height: 100%;
+            }
+            .meta {
+                color: #a6adc8;
+                line-height: 1.7;
+                white-space: nowrap;
+            }
+            #machine {
+                font-size: 8px;
+                color: #a6adc8;
+                line-height: 1.7;
+                border: 1px solid #313244;
+                padding: 8px 10px;
+            }
+            #machine b {
+                color: #cdd6f4;
+                font-weight: 400;
+            }
+            #copied {
+                font-size: 8px;
+                color: #a6e3a1;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="app">
+            <div id="left">
+                <div id="stage">
+                    <div id="stage-idle"><b>BENCHMARK</b><span id="idle-text">Pick scenes and renderers, then run</span></div>
+                </div>
+                <div id="now">
+                    <span class="pill" id="now-renderer">IDLE</span>
+                    <span id="now-scene">-</span>
+                    <div id="progress"><div></div></div>
+                    <span id="now-particles"></span>
+                    <span id="now-count">0 / 0</span>
+                </div>
+            </div>
+            <div id="panel">
+                <div>
+                    <h1>Benchmark</h1>
+                    <p class="sub">
+                        Runs the same scenes on each renderer and measures them. Frame time is the
+                        time between frames, so it stops at your screen's refresh rate; engine time
+                        is how long the engine and the scene took per frame, which shows headroom
+                        even when every renderer reaches the refresh rate.
+                    </p>
+                </div>
+                <div id="machine"></div>
+                <div>
+                    <div class="label">Renderers</div>
+                    <div class="chips" id="renderer-chips"></div>
+                </div>
+                <div>
+                    <div class="label">Scenes</div>
+                    <div class="chips" id="scene-chips"></div>
+                </div>
+                <div class="row">
+                    <span class="sub">Seconds per run</span>
+                    <select id="seconds">
+                        <option value="3">3</option>
+                        <option value="5" selected>5</option>
+                        <option value="10">10</option>
+                    </select>
+                    <div style="flex: 1"></div>
+                    <button class="btn" id="copy" disabled>Copy table</button>
+                    <button class="btn primary" id="run">Run</button>
+                </div>
+                <div>
+                    <div class="label">Results <span id="copied"></span></div>
+                    <table id="results"></table>
+                    <p class="sub" style="margin-top: 8px">
+                        Each cell: frames per second, average frame time, the slowest 1% of
+                        frames, engine time and draw calls (Canvas2D doesn't batch, so it has none). Copy table gives a Markdown table for
+                        the frame-time section of How TinyTS Works.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <script src="../../dist/tinyts.js"></script>
+        <script>
+            // ── Settings ────────────────────────────────────────────────
+            const W = 960;
+            const H = 540;
+            const WARMUP = 1; // seconds before measuring, so textures upload and the JIT settles
+
+            const RENDERERS = [
+                { id: "canvas2d", name: "Canvas2D", config: { renderers: [] } },
+                { id: "webgl2", name: "WebGL2", config: { renderers: [webgl2Renderer] } },
+                { id: "webgpu", name: "WebGPU", config: { renderers: [webgpuRenderer] } },
+            ];
+
+            // Seeded random, so every run draws the same thing.
+            function rng(seed) {
+                let a = seed >>> 0;
+                return () => {
+                    a = (a + 0x6d2b79f5) >>> 0;
+                    let t = a;
+                    t = Math.imul(t ^ (t >>> 15), t | 1);
+                    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+            }
+
+            let tex = null;
+            function textures() {
+                if (tex) return tex;
+                tex = {
+                    sprites: [
+                        assets.makePlayerTexture(),
+                        assets.makeEnemyTexture(),
+                        assets.makeCoinTexture(),
+                        assets.makeHeartTexture(),
+                    ],
+                    tiles: [
+                        assets.makeGroundTexture(),
+                        assets.makeSandTexture(),
+                        assets.makeStoneTexture(),
+                        assets.makeWaterTexture(),
+                        assets.makeSnowTexture(),
+                        assets.makeWallTexture(),
+                        assets.makeTreeTexture(),
+                    ],
+                };
+                return tex;
+            }
+
+            // ── Scenes ──────────────────────────────────────────────────
+            // Each scene builds its own state in setup() and draws it in render().
+
+            function movers(count, seed, sizeMin, sizeMax) {
+                const r = rng(seed);
+                const list = [];
+                for (let i = 0; i < count; i++) {
+                    const s = sizeMin + r() * (sizeMax - sizeMin);
+                    list.push({
+                        x: r() * W,
+                        y: r() * H,
+                        vx: (r() - 0.5) * 240,
+                        vy: (r() - 0.5) * 240,
+                        s,
+                        a: r() * Math.PI * 2,
+                        va: (r() - 0.5) * 4,
+                        k: Math.floor(r() * 4),
+                        color: Color.fromHSL(r() * 360, 0.7, 0.6),
+                    });
+                }
+                return list;
+            }
+            function move(list, dt) {
+                for (const m of list) {
+                    m.x += m.vx * dt;
+                    m.y += m.vy * dt;
+                    m.a += m.va * dt;
+                    if (m.x < 0 || m.x > W - m.s) m.vx = -m.vx;
+                    if (m.y < 0 || m.y > H - m.s) m.vy = -m.vy;
+                }
+            }
+
+            const SCENES = [
+                {
+                    id: "sprites",
+                    name: "Sprites",
+                    what: "10,000 rotating textured sprites",
+                    setup() {
+                        this.list = movers(10000, 1, 10, 22);
+                    },
+                    update(dt) {
+                        move(this.list, dt);
+                    },
+                    render() {
+                        clear("#11111b");
+                        const t = textures().sprites;
+                        const p = vec2(),
+                            s = vec2();
+                        const opt = { angle: 0 };
+                        for (const m of this.list) {
+                            p.x = m.x;
+                            p.y = m.y;
+                            s.x = s.y = m.s;
+                            opt.angle = m.a;
+                            drawSprite(t[m.k], p, s, opt);
+                        }
+                    },
+                },
+                {
+                    id: "shapes",
+                    name: "Shapes",
+                    what: "6,000 filled and outlined shapes",
+                    setup() {
+                        this.list = movers(3000, 2, 6, 18);
+                    },
+                    update(dt) {
+                        move(this.list, dt);
+                    },
+                    render() {
+                        clear("#11111b");
+                        const p = vec2(),
+                            s = vec2();
+                        for (let i = 0; i < this.list.length; i++) {
+                            const m = this.list[i];
+                            p.x = m.x;
+                            p.y = m.y;
+                            if (i & 1) {
+                                drawCircle(p, m.s * 0.5, m.color);
+                                drawCircleOutline(p, m.s * 0.5 + 2, "#cdd6f4", 1);
+                            } else {
+                                s.x = s.y = m.s;
+                                drawRect(p, s, m.color);
+                                drawRectOutline(p, s, "#cdd6f4", 1);
+                            }
+                        }
+                    },
+                },
+                {
+                    id: "text",
+                    name: "Text",
+                    what: "600 labels that change every frame",
+                    setup() {
+                        this.list = movers(600, 3, 10, 18);
+                        this.n = 0;
+                    },
+                    update(dt) {
+                        move(this.list, dt * 0.3);
+                        this.n++;
+                    },
+                    render() {
+                        clear("#11111b");
+                        const p = vec2();
+                        const opt = { size: 12, color: "#cdd6f4" };
+                        for (let i = 0; i < this.list.length; i++) {
+                            const m = this.list[i];
+                            p.x = m.x;
+                            p.y = m.y;
+                            opt.color = m.color;
+                            drawText("HP " + ((this.n + i * 7) % 1000), p, opt);
+                        }
+                    },
+                },
+                {
+                    id: "particles",
+                    name: "Particles",
+                    what: "About 1,000 particles from explosions, sparks and fire",
+                    setup() {
+                        this.r = rng(4);
+                        this.t = 0;
+                        const ps = getActiveEngine().particleSystem;
+                        for (let i = 0; i < 8; i++) {
+                            ps.addEmitter(fx.fire({ pos: vec2(60 + i * 120, H - 60) }));
+                        }
+                    },
+                    update(dt) {
+                        this.t += dt;
+                        const ps = getActiveEngine().particleSystem;
+                        while (this.t > 0.03) {
+                            this.t -= 0.03;
+                            const pos = vec2(80 + this.r() * (W - 160), 60 + this.r() * (H - 220));
+                            ps.addEmitter(this.r() < 0.5 ? fx.explosion({ pos }) : fx.sparkBurst({ pos }));
+                        }
+                    },
+                    render() {
+                        clear("#11111b");
+                    },
+                },
+                {
+                    id: "tilemap",
+                    name: "Tilemap",
+                    what: "A 256 x 256 tile world scrolling under a camera",
+                    setup() {
+                        const r = rng(5);
+                        this.size = 256;
+                        this.tiles = new Uint8Array(this.size * this.size);
+                        for (let i = 0; i < this.tiles.length; i++) this.tiles[i] = Math.floor(r() * 7);
+                        this.cam = vec2(W / 2, H / 2);
+                        this.t = 0;
+                    },
+                    update(dt) {
+                        this.t += dt;
+                        const world = this.size * 16;
+                        this.cam.x = W / 2 + (Math.sin(this.t * 0.4) * 0.5 + 0.5) * (world - W);
+                        this.cam.y = H / 2 + (Math.cos(this.t * 0.3) * 0.5 + 0.5) * (world - H);
+                    },
+                    render() {
+                        clear("#11111b");
+                        setRenderTransform(this.cam, 1);
+                        const t = textures().tiles;
+                        const x0 = Math.max(0, Math.floor((this.cam.x - W / 2) / 16));
+                        const y0 = Math.max(0, Math.floor((this.cam.y - H / 2) / 16));
+                        const x1 = Math.min(this.size, x0 + Math.ceil(W / 16) + 2);
+                        const y1 = Math.min(this.size, y0 + Math.ceil(H / 16) + 2);
+                        const p = vec2(),
+                            s = vec2(16, 16);
+                        for (let y = y0; y < y1; y++) {
+                            for (let x = x0; x < x1; x++) {
+                                p.x = x * 16;
+                                p.y = y * 16;
+                                drawSprite(t[this.tiles[y * this.size + x]], p, s);
+                            }
+                        }
+                        resetRenderTransform();
+                    },
+                },
+                {
+                    id: "game",
+                    name: "Game frame",
+                    what: "Tilemap, 400 sprites, particles and a HUD together",
+                    setup() {
+                        SCENES[4].setup.call(this);
+                        this.list = movers(400, 6, 14, 20);
+                        this.r = rng(7);
+                        this.pt = 0;
+                    },
+                    update(dt) {
+                        SCENES[4].update.call(this, dt);
+                        move(this.list, dt);
+                        this.pt += dt;
+                        if (this.pt > 0.25) {
+                            this.pt = 0;
+                            getActiveEngine().particleSystem.addEmitter(
+                                fx.explosion({ pos: vec2(100 + this.r() * (W - 200), 100 + this.r() * (H - 200)) }),
+                            );
+                        }
+                    },
+                    render() {
+                        SCENES[4].render.call(this);
+                        const t = textures().sprites;
+                        const p = vec2(),
+                            s = vec2();
+                        for (const m of this.list) {
+                            p.x = m.x;
+                            p.y = m.y;
+                            s.x = s.y = m.s;
+                            drawSprite(t[m.k], p, s);
+                        }
+                        drawRect(vec2(12, 12), vec2(220, 54), "rgba(17,17,27,0.8)");
+                        drawRectOutline(vec2(12, 12), vec2(220, 54), "#cba6f7", 2);
+                        drawText("SCORE " + Math.floor(this.t * 100), vec2(24, 22), { size: 14, color: "#cdd6f4" });
+                        drawRect(vec2(24, 44), vec2(196, 10), "#45475a");
+                        drawRect(vec2(24, 44), vec2(196 * (0.5 + 0.5 * Math.sin(this.t)), 10), "#a6e3a1");
+                    },
+                },
+            ];
+
+            // ── Machine ─────────────────────────────────────────────────
+            function machineInfo() {
+                const ua = navigator.userAgent;
+                const browser =
+                    (/Edg\/(\d+)/.exec(ua) && "Edge " + /Edg\/(\d+)/.exec(ua)[1]) ||
+                    (/Firefox\/(\d+)/.exec(ua) && "Firefox " + /Firefox\/(\d+)/.exec(ua)[1]) ||
+                    (/Chrome\/(\d+)/.exec(ua) && "Chrome " + /Chrome\/(\d+)/.exec(ua)[1]) ||
+                    (/Version\/(\d+).*Safari/.exec(ua) && "Safari " + /Version\/(\d+)/.exec(ua)[1]) ||
+                    "Unknown browser";
+                const os =
+                    (/Windows/.test(ua) && "Windows") ||
+                    (/Android/.test(ua) && "Android") ||
+                    (/iPhone|iPad/.test(ua) && "iOS") ||
+                    (/Mac OS X/.test(ua) && "macOS") ||
+                    (/Linux/.test(ua) && "Linux") ||
+                    "Unknown OS";
+                let gpu = "Unknown GPU";
+                try {
+                    const gl = document.createElement("canvas").getContext("webgl2");
+                    const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+                    if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+                    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+                } catch (_) {}
+                // "ANGLE (Vendor, Renderer, Backend)" -> "Renderer", without driver details.
+                const angle = /^ANGLE \((.*)\)$/.exec(gpu);
+                if (angle) {
+                    const parts = angle[1].split(", ");
+                    if (parts.length >= 3) gpu = parts.slice(1, -1).join(", ");
+                }
+                if (/SwiftShader/i.test(gpu)) gpu = "SwiftShader (software, no GPU)";
+                gpu = gpu
+                    .replace(/^ANGLE Metal Renderer: /, "")
+                    .replace(/ Direct3D.*$/, "")
+                    .replace(/ \(0x[0-9A-Fa-f]+\)/g, "")
+                    .trim();
+                return { browser, os, gpu, dpr: window.devicePixelRatio || 1 };
+            }
+
+            async function measureRefresh() {
+                const times = [];
+                let last = 0;
+                await new Promise((done) => {
+                    function f(t) {
+                        if (last) times.push(t - last);
+                        last = t;
+                        if (times.length < 40) requestAnimationFrame(f);
+                        else done();
+                    }
+                    requestAnimationFrame(f);
+                });
+                times.sort((a, b) => a - b);
+                return Math.round(1000 / times[times.length >> 1]);
+            }
+
+            // ── Running ─────────────────────────────────────────────────
+            const results = {}; // results[scene][renderer] = { fps, ms, low, cpu, draws } | { note }
+            let machine = machineInfo();
+            let refreshHz = 0;
+            let running = false;
+
+            function startEngine(rendererDef, scene) {
+                engineStop();
+                const run = {
+                    frames: [],
+                    cpu: [],
+                    draws: [],
+                    t0: 0,
+                    lastFrame: 0,
+                    measuring: false,
+                };
+                const engine = engineStart({
+                    parent: document.getElementById("stage"),
+                    scaleMode: "fit",
+                    size: { width: W, height: H },
+                    ...rendererDef.config,
+                    update(dt) {
+                        scene.update(dt);
+                        updateParticles(dt);
+                    },
+                    render() {
+                        scene.render();
+                        renderParticles();
+                        // Runs after the engine finishes the frame (particles, submit).
+                        queueMicrotask(() => {
+                            if (run.measuring) {
+                                run.cpu.push(performance.now() - run.t0);
+                                run.draws.push(getRendererStats()?.drawCalls ?? 0);
+                            }
+                        });
+                    },
+                });
+                engine.registerPlugin({
+                    update() {
+                        const now = performance.now();
+                        if (run.measuring && run.lastFrame) run.frames.push(now - run.lastFrame);
+                        run.lastFrame = now;
+                        run.t0 = now;
+                    },
+                });
+                scene.setup();
+                return { engine, run };
+            }
+
+            function summarize(run) {
+                const f = run.frames.slice().sort((a, b) => a - b);
+                const avg = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
+                const ms = avg(f);
+                const worst = f.slice(Math.floor(f.length * 0.99));
+                return {
+                    fps: ms > 0 ? 1000 / ms : 0,
+                    ms,
+                    low: worst.length ? avg(worst) : ms,
+                    cpu: avg(run.cpu),
+                    draws: Math.round(avg(run.draws)),
+                };
+            }
+
+            const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+
+            async function runAll() {
+                if (running) return;
+                running = true;
+                document.getElementById("run").disabled = true;
+                document.getElementById("stage-idle").style.display = "none";
+                const seconds = Number(document.getElementById("seconds").value);
+                const pickedR = RENDERERS.filter((r) => document.getElementById("r-" + r.id).checked);
+                const pickedS = SCENES.filter((s) => document.getElementById("s-" + s.id).checked);
+                const total = pickedR.length * pickedS.length;
+                let done = 0;
+                for (const s of pickedS) {
+                    results[s.id] = results[s.id] || {};
+                    for (const r of pickedR) results[s.id][r.id] = { note: "waiting" };
+                }
+                renderTable();
+                for (const s of pickedS) {
+                    for (const r of pickedR) {
+                        setNow(r.name, s.name, done, total);
+                        results[s.id][r.id] = { note: "running" };
+                        renderTable();
+                        const { engine, run } = startEngine(r, s);
+                        await wait(WARMUP);
+                        const type = engine.renderer.type;
+                        run.measuring = true;
+                        const start = performance.now();
+                        while (performance.now() - start < seconds * 1000) {
+                            await wait(0.1);
+                            const n = getActiveParticleCount();
+                            document.getElementById("now-particles").textContent = n ? n + " particles" : "";
+                            setProgress((done + (performance.now() - start) / (seconds * 1000)) / total);
+                        }
+                        run.measuring = false;
+                        results[s.id][r.id] =
+                            type === r.id ? summarize(run) : { note: "Fell back to " + type };
+                        done++;
+                        renderTable();
+                    }
+                }
+                engineStop();
+                setNow("Done", "-", done, total);
+                setProgress(1);
+                document.getElementById("stage-idle").style.display = "";
+                document.getElementById("idle-text").textContent = "Done. Results are on the right";
+                document.getElementById("run").disabled = false;
+                document.getElementById("copy").disabled = false;
+                running = false;
+                window.benchmarkDone = true;
+            }
+
+            // ── Page ────────────────────────────────────────────────────
+            function setNow(renderer, scene, done, total) {
+                document.getElementById("now-renderer").textContent = renderer;
+                document.getElementById("now-scene").textContent = scene;
+                document.getElementById("now-count").textContent = done + " / " + total;
+            }
+            function setProgress(p) {
+                document.querySelector("#progress div").style.width = Math.min(100, p * 100) + "%";
+            }
+
+            function rate(fps) {
+                const target = refreshHz || 60;
+                if (fps >= target * 0.95) return "good";
+                if (fps >= 30) return "ok";
+                return "bad";
+            }
+
+            function cell(res, rendererId) {
+                if (!res) return '<span class="dim">-</span>';
+                if (res.note) return '<span class="dim">' + res.note + "</span>";
+                const cls = rate(res.fps);
+                const pct = Math.min(100, (res.fps / (refreshHz || 60)) * 100);
+                return (
+                    '<div class="fps ' + cls + '">' + res.fps.toFixed(0) + " fps</div>" +
+                    '<div class="bar"><div class="' + cls + '" style="width:' + pct + '%;background:currentColor"></div></div>' +
+                    '<div class="meta">' + res.ms.toFixed(1) + " ms avg<br>" +
+                    "1%: " + res.low.toFixed(1) + " ms<br>" +
+                    "engine " + res.cpu.toFixed(1) + " ms" +
+                    (rendererId === "canvas2d" ? "" : "<br>" + res.draws + " draw calls") +
+                    "</div>"
+                );
+            }
+
+            function renderTable() {
+                const rs = RENDERERS;
+                let html = "<tr><th>Scene</th>" + rs.map((r) => "<th>" + r.name + "</th>").join("") + "</tr>";
+                for (const s of SCENES) {
+                    if (!results[s.id]) continue;
+                    html +=
+                        '<tr><td class="scene" title="' + s.what + '">' + s.name + "<small>" + s.what + "</small></td>" +
+                        rs.map((r) => "<td>" + cell(results[s.id][r.id], r.id) + "</td>").join("") +
+                        "</tr>";
+                }
+                if (!Object.keys(results).length)
+                    html += '<tr><td colspan="4" class="dim">No runs yet.</td></tr>';
+                document.getElementById("results").innerHTML = html;
+            }
+
+            function markdown() {
+                const m = machine.os + ", " + machine.gpu + ", " + refreshHz + " Hz";
+                let md = "| Machine | Browser | Scene | Canvas2D | WebGL2 | WebGPU |\n| --- | --- | --- | --- | --- | --- |\n";
+                for (const s of SCENES) {
+                    const row = results[s.id];
+                    if (!row) continue;
+                    const c = (id) => {
+                        const r = row[id];
+                        if (!r) return "";
+                        if (r.note) return r.note;
+                        return r.fps.toFixed(0) + " fps, " + r.ms.toFixed(1) + " ms (1% " + r.low.toFixed(1) + " ms), engine " + r.cpu.toFixed(1) + " ms";
+                    };
+                    md += "| " + m + " | " + machine.browser + " | " + s.name + " | " + c("canvas2d") + " | " + c("webgl2") + " | " + c("webgpu") + " |\n";
+                }
+                return md;
+            }
+
+            function chip(container, id, label, checked, disabled, title) {
+                const el = document.createElement("label");
+                el.className = "chip" + (disabled ? " off" : "");
+                if (title) el.title = title;
+                el.innerHTML = '<input type="checkbox" id="' + id + '"' + (checked ? " checked" : "") + (disabled ? " disabled" : "") + " />" + label;
+                container.appendChild(el);
+            }
+
+            async function main() {
+                const params = new URLSearchParams(location.search);
+                const want = (key, id) => !params.get(key) || params.get(key).split(",").includes(id);
+                const hasGpu = !!navigator.gpu && !!(await navigator.gpu.requestAdapter().catch(() => null));
+                const hasGl2 = !!document.createElement("canvas").getContext("webgl2");
+                const avail = { canvas2d: true, webgl2: hasGl2, webgpu: hasGpu };
+                for (const r of RENDERERS) {
+                    chip(
+                        document.getElementById("renderer-chips"),
+                        "r-" + r.id,
+                        r.name + (avail[r.id] ? "" : " (not in this browser)"),
+                        avail[r.id] && want("renderers", r.id),
+                        !avail[r.id],
+                    );
+                }
+                for (const s of SCENES) chip(document.getElementById("scene-chips"), "s-" + s.id, s.name, want("scenes", s.id), false, s.what);
+                if (params.get("seconds")) document.getElementById("seconds").value = params.get("seconds");
+
+                refreshHz = await measureRefresh();
+                document.getElementById("machine").innerHTML =
+                    "<b>" + machine.browser + "</b> on <b>" + machine.os + "</b><br>" +
+                    "GPU <b>" + machine.gpu + "</b><br>" +
+                    "Screen <b>" + refreshHz + " Hz</b>, pixel ratio <b>" + machine.dpr + "</b>";
+                renderTable();
+
+                document.getElementById("run").onclick = runAll;
+                document.getElementById("copy").onclick = async () => {
+                    const md = markdown();
+                    try {
+                        await navigator.clipboard.writeText(md);
+                        document.getElementById("copied").textContent = "copied";
+                    } catch (_) {
+                        prompt("Copy the table:", md);
+                    }
+                };
+                if (params.get("auto")) runAll();
+            }
+            main();
+        </script>
+    </body>
+</html>
