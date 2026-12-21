@@ -19,6 +19,9 @@ test('ESM bundle exposes expected public API', async () => {
     'tilemapFromString',
     'createSpatialGrid',
     'emitParticles',
+    'createRng',
+    'generateDungeon',
+    'tilemapFromGrid',
   ]) {
     assert.equal(typeof mod[key], 'function', key);
   }
