@@ -270,6 +270,8 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Binds a framebuffer as the active drawing destination (pass `null` to return to screen).
 - **`drawFrameBuffer(fb: FrameBuffer, pos: Vec2, size: Vec2): void`**
   Draws the contents of a framebuffer to the screen.
+- **`onGpuRestored(callback: (info: { rendererChanged: boolean }) => void): () => void`**
+  Runs `callback` after the renderer recovers from a lost GPU. Textures and text come back on their own, but framebuffer contents don't: redraw anything you drew into a framebuffer only once. `rendererChanged` is true when WebGPU handed over to another renderer, so make your framebuffers again. Returns a function that removes the callback.
 - **`getRendererStats(): RendererStats`**
   Returns per-frame renderer instrumentation counters for the active renderer.
 - **`setBlendMode(mode: 'normal' | 'add'): void`**
