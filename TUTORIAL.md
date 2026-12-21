@@ -506,20 +506,19 @@ renderParticles();
 
 ## 10. Wiring It Together
 
-After `engineStart()` returns, grab the canvas instances and append them to your container:
+Add `parent` to the `engineStart()` call from section 8, and the canvas is created inside that element and fits its size:
 
 ```js
-document
-    .getElementById("canvas-container")
-    .appendChild(engine.canvasManager.canvas);
-if (engine.overlayCanvas) {
-    document
-        .getElementById("canvas-container")
-        .appendChild(engine.overlayCanvas);
-}
+const engine = engineStart({
+  size: { width: W, height: H },
+  parent: document.getElementById("canvas-container"),
+  scaleMode: "fit",
+  update(dt) { /* ... */ },
+  render(alpha) { /* ... */ },
+});
 ```
 
-`engine.canvasManager.canvas` is the GPU or Canvas2D render surface used for batch-drawn shapes. `engine.overlayCanvas` is the Canvas2D overlay used for text and debug overlays when a GPU backend is active.
+`engine.canvasManager.canvas` is the render surface, whichever renderer is active. Text, lines and sprites all draw on it, so there's nothing else to attach.
 
 For mobile-friendly examples, add an on-screen control overlay after the canvas is attached. The controls emit normal key/action state, so the same `bindAction()` code works on keyboard and touch:
 
