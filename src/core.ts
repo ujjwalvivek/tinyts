@@ -133,6 +133,7 @@ export type {
 export {
     tilemapFromString,
     createTilemap,
+    tilemapFromGrid,
     moveTilemap,
 } from "./physics/tilemap";
 export type { TileDef, TileMap } from "./physics/tilemap";
@@ -146,6 +147,24 @@ export {
 } from "./physics/tilemapHelpers";
 
 export { noise2D, fractalNoise2D } from "./physics/noise";
+
+export {
+    generateCaves,
+    generateDungeon,
+    generatePlatformer,
+} from "./physics/generate";
+export type {
+    GeneratedLevel,
+    GenerateOptions,
+    CaveOptions,
+    DungeonOptions,
+    PlatformerOptions,
+    GridPoint,
+    GridRoom,
+} from "./physics/generate";
+
+export { createRng } from "./core/random";
+export type { Rng } from "./core/random";
 
 export {
     createVerletPoint,

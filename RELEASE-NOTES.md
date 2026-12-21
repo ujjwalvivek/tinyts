@@ -9,6 +9,7 @@
 - `engineStop()` frees GPU resources; colours accept `rgb()`, `hsl()` and CSS names; the voice limit counts stopped voices correctly; the font no longer requests missing files.
 - `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
 - CI runs on pull requests and builds the game.
+- Tilemaps draw an `image` per tile (with variants), and new `tilemapFromGrid`, `createRng(seed)` and level generators `generateCaves`, `generateDungeon` and `generatePlatformer`. Noise takes an optional seed.
 
 ## v0.2.1
 
