@@ -387,7 +387,8 @@
                 <div id="hud">
                     <strong>Particles:</strong>
                     <span id="particle-count">0</span><br />
-                    <strong>Emitters:</strong> <span id="emitter-count">0</span>
+                    <strong>Emitters:</strong> <span id="emitter-count">0</span><br />
+                    Click to play it anywhere
                 </div>
             </div>
             <div id="panel">
@@ -1170,6 +1171,7 @@
                 };
 
                 let particleSprite = null;
+                let replayIn = 0;
                 function makeSprite() {
                     const c = document.createElement("canvas");
                     c.width = 16;
@@ -1327,7 +1329,7 @@
                         Math.min(C.sizeEndMin, C.sizeEndMax),
                         Math.max(C.sizeEndMin, C.sizeEndMax),
                     ];
-                    const lines = ["{"];
+                    const lines = ["// Paste after loading tinyts.", "const EFFECT = {"];
                     const L = (k, v) => {
                         if (v !== undefined && v !== null)
                             lines.push("  " + k + ": " + v + ",");
@@ -1390,8 +1392,13 @@
                     if (C.duration > 0) L("duration", C.duration.toFixed(1));
                     if (C.loop) L("loop", "true");
                     if (C.prewarm) L("prewarm", "1.5");
-                    L("pos", "vec2(" + W / 2 + ", " + H / 2 + ")");
-                    lines.push("}");
+                    lines.push("};");
+                    lines.push(
+                        "// Call playEffect(x, y) wherever the effect should play.",
+                        "function playEffect(x, y) {",
+                        "  getActiveEngine().particleSystem.addEmitter({ ...EFFECT, pos: vec2(x, y) });",
+                        "}",
+                    );
                     return lines.join("\n");
                 }
 
@@ -1634,7 +1641,27 @@
                     size: { width: W, height: H },
                     pixelated: true,
                     fixedHz: 60,
-                    update: function () {},
+                    update: function (dt) {
+                        var e = tinyts.getActiveEngine();
+                        if (!e) return;
+                        // Click to play the effect where you click.
+                        if (tinyts.mousePressed(0)) {
+                            var m = tinyts.mousePos();
+                            var cfg = buildConfig();
+                            cfg.pos = tinyts.vec2(m.x, m.y);
+                            e.particleSystem.addEmitter(cfg);
+                        }
+                        // One-shot effects play again once they finish, so
+                        // the canvas is never empty.
+                        var oneShot = !(C.rate > 0) && !C.loop;
+                        if (oneShot && e.particleSystem.count === 0) {
+                            replayIn -= dt;
+                            if (replayIn <= 0) {
+                                replayIn = 0.25;
+                                e.particleSystem.addEmitter(buildConfig());
+                            }
+                        }
+                    },
                     render: function () {
                         var e = tinyts.getActiveEngine();
                         if (!e) return;
