@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>TinyTS - Tilemap Pattern Browser</title>
+        <title>TinyTS - Level Generator</title>
         <style>
             @font-face {
                 font-family: "TinyTS";
@@ -24,1113 +24,333 @@
                 font-family: "TinyTS", monospace;
                 min-height: 100vh;
                 display: flex;
-                flex-direction: column;
-                align-items: center;
-                overflow-y: auto;
-                padding: 20px;
+                overflow: hidden;
             }
-            .container {
-                max-width: 1100px;
-                width: 100%;
+            #game-container {
                 display: flex;
-                flex-direction: column;
-                gap: 16px;
+                width: 100vw;
+                height: 100vh;
+                flex-direction: row;
             }
-
-            .nav {
+            #canvas-container {
+                flex: 1;
+                height: 100%;
+                position: relative;
+                background: #11111b;
                 display: flex;
-                gap: 8px;
                 align-items: center;
                 justify-content: center;
-                flex-wrap: wrap;
-                margin-bottom: 8px;
             }
-            .nav button {
+            #canvas-container canvas {
+                border: 2px dashed #cba6f7;
+            }
+            #control-panel {
+                width: 320px;
+                height: 100%;
+                background: #181825;
+                border-left: 1px solid #313244;
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                overflow-y: auto;
+                z-index: 10;
+            }
+            .section-label {
+                font-size: 7px;
+                text-transform: uppercase;
+                letter-spacing: 1.5px;
+                color: #b4befe;
+                margin: 12px 0 8px;
+                border-top: 1px solid #313244;
+                padding-top: 10px;
+            }
+            .section-label:first-of-type {
+                margin-top: 0;
+                border-top: none;
+                padding-top: 0;
+            }
+            .control-row {
+                margin-bottom: 8px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 8.4px;
+                color: #cdd6f4;
+            }
+            .btn {
                 background: #313244;
                 border: 1px solid #45475a;
                 color: #cdd6f4;
-                padding: 6px 16px;
-                font-family: "TinyTS", monospace;
-                font-size: 8.4px;
+                padding: 8px 18px;
                 cursor: pointer;
                 border-radius: 0 !important;
+                font-family: "TinyTS", monospace;
+                font-size: 9.1px;
                 transition: all 0.15s;
+                width: 100%;
             }
-            .nav button:hover {
+            .btn:hover {
                 background: #45475a;
                 border-color: #89b4fa;
             }
-            .nav .count {
-                color: #a6adc8;
-                font-size: 7.7px;
+            #seed-display {
+                color: #f9e2af;
             }
-            .nav .name {
-                color: #cdd6f4;
-                font-weight: 700;
-                font-size: 11.2px;
-                min-width: 180px;
-                text-align: center;
-            }
-            .nav .desc {
-                color: #a6adc8;
-                font-size: 8.4px;
-                width: 100%;
-                text-align: center;
-                margin-top: 4px;
-            }
-
-            .main {
-                display: flex;
-                gap: 20px;
-                width: 100%;
-            }
-            .preview {
-                width: 40%;
-                flex-shrink: 0;
-                background: #181825;
-                border: 2px dashed #cba6f7;
-                padding: 16px;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 12px;
-            }
-            .preview canvas {
-                display: block;
-                image-rendering: pixelated;
-                max-width: 100%;
-                height: auto;
-                border: 1px solid #313244;
-            }
-
-            .code-panel {
-                flex: 1;
-                min-width: 0;
-                background: #181825;
-                border: 2px dashed #cba6f7;
-                padding: 16px;
-                overflow: hidden;
-                display: flex;
-                flex-direction: column;
-            }
-            .code-panel .label {
-                font-size: 7.7px;
-                color: #b4befe;
-                text-transform: uppercase;
-                letter-spacing: 1px;
-                margin-bottom: 12px;
-            }
-            .code-panel pre {
-                font-family: "TinyTS", monospace;
-                font-size: 8.4px;
-                line-height: 1.5;
-                color: #cdd6f4;
-                white-space: pre-wrap;
-                word-break: break-all;
-                max-height: 500px;
-                overflow-y: auto;
-                background: #11111b;
-                padding: 15px;
-                border: 1px solid #313244;
-            }
-            .code-panel .kw {
-                color: #f38ba8;
-            }
-            .code-panel .str {
-                color: #a6e3a1;
-            }
-            .code-panel .cm {
-                color: #585b70;
-            }
-            .code-panel .fn {
-                color: #89b4fa;
-            }
-            .code-panel .num {
-                color: #fab387;
-            }
-
-            .categories {
+            .modes {
                 display: flex;
                 gap: 6px;
-                justify-content: center;
-                flex-wrap: wrap;
-                margin-top: 10px;
+                margin-bottom: 8px;
             }
-            .categories button {
-                background: transparent;
-                border: 1px solid #313244;
-                color: #a6adc8;
-                padding: 6px 14px;
-                font-family: "TinyTS", monospace;
-                font-size: 7.7px;
-                cursor: pointer;
-                border-radius: 0 !important;
-                transition: all 0.15s;
+            .modes .btn {
+                padding: 8px 4px;
             }
-            .categories button:hover {
-                border-color: #89b4fa;
+            .modes .btn.active {
+                border-color: #a6e3a1;
+                color: #a6e3a1;
+            }
+            pre#code {
+                font-family: monospace;
+                font-size: 11px;
+                line-height: 1.45;
                 color: #cdd6f4;
-            }
-            .categories button.active {
-                border-color: #89b4fa;
-                color: #89b4fa;
-                background: rgba(137, 180, 250, 0.1);
-            }
-
-            .legend {
-                display: flex;
-                gap: 10px;
-                justify-content: center;
-                flex-wrap: wrap;
-                margin-top: 12px;
-                font-size: 7.7px;
-                color: #a6adc8;
-            }
-            .legend-item {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-            }
-            .legend-swatch {
-                width: 12px;
-                height: 12px;
+                background: #11111b;
                 border: 1px solid #313244;
+                padding: 10px;
+                white-space: pre-wrap;
+                user-select: all;
             }
-
-            .info-bar {
-                display: flex;
-                gap: 16px;
-                justify-content: center;
+            .info-box {
                 font-size: 7.7px;
                 color: #a6adc8;
-                margin-top: 8px;
+                margin-top: 10px;
+                line-height: 1.6;
             }
             html {
                 -webkit-text-size-adjust: 100%;
                 text-size-adjust: 100%;
             }
         </style>
+
     </head>
     <body>
-        <div class="container">
-            <div class="nav">
-                <button onclick="prevPattern()">◀ Prev</button>
-                <span class="name" id="pattern-name">Basic Room</span>
-                <button onclick="nextPattern()">Next ▶</button>
-                <button onclick="randomPattern()">🎲 Random</button>
-                <span class="count" id="pattern-count">1 / 1</span>
-            </div>
-            <div class="nav">
-                <span class="desc" id="pattern-desc"></span>
-            </div>
-
-            <div class="main">
-                <div class="preview">
-                    <canvas id="preview" width="320" height="320"></canvas>
-                    <div class="legend" id="legend"></div>
-                    <div class="info-bar">
-                        <span id="info-size"></span>
-                        <span id="info-tiles"></span>
-                    </div>
+        <div id="game-container">
+            <div id="canvas-container"></div>
+            <div id="control-panel">
+                <div class="section-label">Level type</div>
+                <div class="modes">
+                    <button class="btn" data-mode="dungeon" onclick="setMode('dungeon')">1 Dungeon</button>
+                    <button class="btn" data-mode="caves" onclick="setMode('caves')">2 Caves</button>
+                    <button class="btn" data-mode="platformer" onclick="setMode('platformer')">3 Platformer</button>
                 </div>
-                <div class="code-panel">
-                    <div class="label">📋 Code - click to select all</div>
-                    <pre id="code-display" onclick="selectCode()"></pre>
+                <div class="control-row">
+                    <button class="btn" onclick="newLevel()">🔄 New level</button>
+                </div>
+                <div class="control-row">
+                    <span>Seed: <span id="seed-display">0</span></span>
+                </div>
+                <div class="section-label">Controls</div>
+                <div class="info-box" id="controls"></div>
+                <div class="section-label">The whole level is one call</div>
+                <pre id="code"></pre>
+                <div class="info-box">
+                    Every coin and the exit can be reached from the start.
+                    Same seed, same level.
                 </div>
             </div>
-
-            <div class="categories" id="categories"></div>
         </div>
 
         <script src="../../dist/tinyts.js"></script>
         <script>
-            const DIRT_WALL = { solid: true, color: "#fab387" };
-            const STONE_WALL = { solid: true, color: "#585b70" };
-            const DARK_WALL = { solid: true, color: "#313244" };
-            const GRASS = { solid: true, color: "#a6e3a1" };
-            const WATER = { color: "#89b4fa" };
-            const SAND = { color: "#f9e2af" };
-            const LAVA = { color: "#f38ba8" };
-            const PLATFORM = {
-                solid: true,
-                oneWay: true,
-                color: "#f5c2e7",
-                restitution: 0.1,
+            // One generator call makes the level; tilemapFromGrid draws it with
+            // the engine's textures and handles collision. Tile codes from the
+            // generators: 0 empty, 1 wall, 2 one-way platform.
+            const W = 480;
+            const H = 320;
+            const TILE = 16;
+
+            const plank = createTexture((ctx, w) => {
+                ctx.fillStyle = "#7a4a26";
+                ctx.fillRect(0, 0, w, 6);
+                ctx.fillStyle = "#b87a45";
+                ctx.fillRect(0, 0, w, 3);
+                ctx.fillStyle = "#4a2c16";
+                ctx.fillRect(w / 2, 0, 1, 6);
+            }, "plank", 16);
+
+            const MODES = {
+                dungeon: {
+                    size: [48, 32],
+                    make: (seed) => generateDungeon(48, 32, { seed, rooms: 9, spots: 10 }),
+                    code: (seed) => `const level = generateDungeon(48, 32, { seed: ${seed} });`,
+                    tiles: [
+                        { image: assets.makeStoneTexture() },
+                        { solid: true, image: assets.makeWallTexture() },
+                    ],
+                    bg: "#11111b",
+                    controls: "WASD / Arrows to move",
+                },
+                caves: {
+                    size: [56, 36],
+                    make: (seed) => generateCaves(56, 36, { seed, spots: 10 }),
+                    code: (seed) => `const level = generateCaves(56, 36, { seed: ${seed} });`,
+                    tiles: [
+                        { image: assets.makeSandTexture() },
+                        { solid: true, image: assets.makeWallTexture() },
+                    ],
+                    bg: "#11111b",
+                    controls: "WASD / Arrows to move",
+                },
+                platformer: {
+                    size: [120, 20],
+                    make: (seed) => generatePlatformer(120, 20, { seed, spots: 14 }),
+                    code: (seed) => `const level = generatePlatformer(120, 20, { seed: ${seed} });`,
+                    tiles: [
+                        undefined,
+                        { solid: true, image: assets.makeGroundTexture() },
+                        { solid: true, oneWay: true, image: plank },
+                    ],
+                    bg: "#1e2a44",
+                    side: true,
+                    controls: "A / D or Arrows to run<br />Space / W / Up to jump",
+                },
             };
-            const WOOD = { solid: true, color: "#fab387" };
-            const LEAVES = { color: "#94e2d5" };
-            const AIR = {};
 
-            // ─── Pseudorandom number generator (mulberry32) ─────────────────
-            function mulberry32(seed) {
-                let s = seed | 0;
-                return function () {
-                    s = (s + 0x6d2b79f5) | 0;
-                    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-                };
-            }
+            const texPlayer = assets.makePlayerTexture();
+            const texCoin = assets.makeCoinTexture();
+            const texExit = assets.makeCheckpointTexture();
 
-            function renderPreview(defs, tiles, cols, rows, tileSize) {
-                const canvas = document.getElementById("preview");
-                const w = cols * tileSize;
-                const h = rows * tileSize;
-                canvas.width = w;
-                canvas.height = h;
-                const ctx = canvas.getContext("2d");
-                for (let y = 0; y < rows; y++) {
-                    for (let x = 0; x < cols; x++) {
-                        const def = defs[tiles[y]?.[x]];
-                        ctx.fillStyle = def?.color || "#11111b";
-                        ctx.fillRect(
-                            x * tileSize,
-                            y * tileSize,
-                            tileSize,
-                            tileSize,
-                        );
-                    }
-                }
-            }
+            let mode = "dungeon";
+            let level, map, coins, exit, seed, cleared = 0;
+            const player = { pos: vec2(), vel: vec2(), size: vec2(10, 12), onGround: false };
+            const camera = createCamera({ size: vec2(W, H) });
+            camera.follow(player.pos, { deadZone: vec2(24, 16), speed: 6 });
 
-            function buildLegend(defs) {
-                const names = [
-                    "air",
-                    "water",
-                    "sand",
-                    "grass",
-                    "stone",
-                    "dark",
-                    "lava",
-                    "platform",
-                    "wood",
-                    "leaves",
-                ];
-                let html = "";
-                for (let i = 0; i < defs.length; i++) {
-                    const d = defs[i];
-                    if (d?.color) {
-                        html += `<div class="legend-item"><div class="legend-swatch" style="background:${d.color}"></div>${i} ${names[i] || ""}</div>`;
-                    }
-                }
-                return html;
-            }
+            function build(newSeed) {
+                const m = MODES[mode];
+                const rng = createRng(newSeed);
+                seed = rng.seed;
+                level = m.make(seed);
+                map = tilemapFromGrid(level.tiles, TILE, m.tiles);
+                const at = (p) => vec2(p.x * TILE + 3, p.y * TILE + 2);
+                player.pos.set(at(level.start).x, at(level.start).y + (m.side ? 2 : 0));
+                player.vel.set(0, 0);
+                coins = level.spots.map(at);
+                exit = at(level.exit);
+                camera.bounds = { pos: vec2(0, 0), size: vec2(m.size[0] * TILE, m.size[1] * TILE) };
+                camera.pos.set(player.pos.x, player.pos.y);
 
-            const registry = [];
-            let currentIdx = 0;
-            let currentSeed = 0;
-            let filterCat = null;
-            const PREVIEW_COLS = 20;
-            const PREVIEW_ROWS = 20;
-            const TILE_SZ = 16;
-
-            function defsWith(...overrides) {
-                const base = [
-                    AIR,
-                    WATER,
-                    SAND,
-                    GRASS,
-                    STONE_WALL,
-                    DARK_WALL,
-                    LAVA,
-                    PLATFORM,
-                    WOOD,
-                    LEAVES,
-                ];
-                for (const [i, d] of overrides) base[i] = d;
-                return base;
-            }
-
-            function reg(name, cat, desc, defs, code, fn) {
-                registry.push({ name, cat, desc, defs, code, fn });
-            }
-
-            reg(
-                "Basic Room",
-                "rooms",
-                "A simple rectangular room with solid walls and an open interior.",
-                [AIR, STONE_WALL],
-                `// Basic Room - rectangular room with walls
-const defs = [ {}, { solid: true, color: '#6a7a8a' } ];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-// Walls
-for (let x = 0; x < W; x++) {
-  tiles[0][x] = tiles[H-1][x] = 1;
-}
-for (let y = 0; y < H; y++) {
-  tiles[y][0] = tiles[y][W-1] = 1;
-}
-// Door
-tiles[0][W>>1] = tiles[0][(W>>1)+1] = 0;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let x = 1; x < W - 1; x++) {
-                        t[0][x] = t[H - 1][x] = 1;
-                    }
-                    for (let y = 0; y < H; y++) {
-                        t[y][0] = t[y][W - 1] = 1;
-                    }
-                    // Door at top
-                    const doorX = ((rng() * (W - 6)) | 0) + 3;
-                    t[0][doorX] = t[0][doorX + 1] = 0;
-                    return t;
-                },
-            );
-
-            reg(
-                "Room with Pillars",
-                "rooms",
-                "A room with stone pillars supporting the ceiling.",
-                [AIR, STONE_WALL, DARK_WALL],
-                `// Room with Pillars
-const defs = [
-  {}, { solid: true, color: '#6a7a8a' }, { solid: true, color: '#2a2a3a' }
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-for (let x = 0; x < W; x++) tiles[0][x] = tiles[H-1][x] = 1;
-for (let y = 0; y < H; y++) tiles[y][0] = tiles[y][W-1] = 1;
-// Pillars (3x3 blocks at positions)
-const pillars = [[5,5],[5,14],[14,5],[14,14]];
-for (const [px, py] of pillars) {
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++)
-      tiles[py+dy][px+dx] = 2;
-}`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let x = 0; x < W; x++) t[0][x] = t[H - 1][x] = 1;
-                    for (let y = 0; y < H; y++) t[y][0] = t[y][W - 1] = 1;
-                    const pillars = [
-                        [5, 5],
-                        [5, 14],
-                        [14, 5],
-                        [14, 14],
-                    ];
-                    for (const [px, py] of pillars) {
-                        for (let dy = -1; dy <= 1; dy++)
-                            for (let dx = -1; dx <= 1; dx++)
-                                t[py + dy][px + dx] = 2;
-                    }
-                    return t;
-                },
-            );
-
-            reg(
-                "L-Shaped Room",
-                "rooms",
-                "An L-shaped room - two rectangles joined at a corner.",
-                [AIR, STONE_WALL],
-                `// L-Shaped Room
-const defs = [ {}, { solid: true, color: '#6a7a8a' } ];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-// Carve L shape
-const cx = 5, cy = 5, cw = 10, ch = 10;
-for (let y = cy; y < cy+ch; y++)
-  for (let x = cx; x < cx+cw; x++)
-    tiles[y][x] = 0;
-// Extend right arm
-for (let y = cy+4; y < cy+ch; y++)
-  for (let x = cx+cw; x < cx+cw+6; x++)
-    tiles[y][x] = 0;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    const cx = 4,
-                        cy = 3,
-                        cw = 10,
-                        ch = 10;
-                    for (let y = cy; y < cy + ch; y++)
-                        for (let x = cx; x < cx + cw; x++) t[y][x] = 0;
-                    for (let y = cy + 4; y < cy + ch; y++)
-                        for (let x = cx + cw; x < cx + cw + 6; x++) t[y][x] = 0;
-                    return t;
-                },
-            );
-
-            reg(
-                "Cross Room",
-                "rooms",
-                "A cross-shaped room with four alcoves.",
-                [AIR, STONE_WALL],
-                `// Cross Room - centre hall with four alcoves
-const defs = [ {}, { solid: true, color: '#6a7a8a' } ];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-const cx = 10, cy = 10;
-// Center
-for (let y = cy-4; y <= cy+4; y++)
-  for (let x = cx-6; x <= cx+6; x++) tiles[y][x] = 0;
-// Top alcove
-for (let y = 1; y < cy-4; y++)
-  for (let x = cx-2; x <= cx+2; x++) tiles[y][x] = 0;
-// Bottom alcove
-for (let y = cy+5; y < H-1; y++)
-  for (let x = cx-2; x <= cx+2; x++) tiles[y][x] = 0;
-// Left alcove
-for (let x = 1; x < cx-6; x++)
-  for (let y = cy-2; y <= cy+2; y++) tiles[y][x] = 0;
-// Right alcove
-for (let x = cx+7; x < W-1; x++)
-  for (let y = cy-2; y <= cy+2; y++) tiles[y][x] = 0;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    const cx = 10,
-                        cy = 10;
-                    for (let y = cy - 4; y <= cy + 4; y++)
-                        for (let x = cx - 6; x <= cx + 6; x++) t[y][x] = 0;
-                    for (let y = 1; y < cy - 4; y++)
-                        for (let x = cx - 2; x <= cx + 2; x++) t[y][x] = 0;
-                    for (let y = cy + 5; y < H - 1; y++)
-                        for (let x = cx - 2; x <= cx + 2; x++) t[y][x] = 0;
-                    for (let x = 1; x < cx - 6; x++)
-                        for (let y = cy - 2; y <= cy + 2; y++) t[y][x] = 0;
-                    for (let x = cx + 7; x < W - 1; x++)
-                        for (let y = cy - 2; y <= cy + 2; y++) t[y][x] = 0;
-                    return t;
-                },
-            );
-
-            reg(
-                "Cellular Cave",
-                "caves",
-                "A cave generated with cellular automata (4 iterations). Organic-looking walls.",
-                [AIR, DARK_WALL],
-                `// Cellular Automata Cave
-const defs = [ {}, { solid: true, color: '#2a2a3a' } ];
-const W = 20, H = 20;
-// Random fill (40% wall)
-let tiles = Array.from({ length: H }, () =>
-  Array.from({ length: W }, () => Math.random() < 0.4 ? 1 : 0)
-);
-function countNeighbors(t, x, y) {
-  let n = 0;
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++)
-      if (dx||dy && t[y+dy]?.[x+dx] === 1) n++;
-  return n;
-}
-// 4 iterations of cellular automata
-for (let iter = 0; iter < 4; iter++) {
-  const next = tiles.map(r => [...r]);
-  for (let y = 1; y < H-1; y++)
-    for (let x = 1; x < W-1; x++) {
-      const n = countNeighbors(tiles, x, y);
-      next[y][x] = (n >= 4 || (tiles[y][x] === 1 && n >= 3)) ? 1 : 0;
-    }
-  tiles = next;
-}
-// Ensure border walls
-for (let x = 0; x < W; x++) tiles[0][x] = tiles[H-1][x] = 1;
-for (let y = 0; y < H; y++) tiles[y][0] = tiles[y][W-1] = 1;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    let t = Array.from({ length: H }, () =>
-                        Array.from({ length: W }, () => (rng() < 0.4 ? 1 : 0)),
-                    );
-                    function countNeighbors(tile, x, y) {
-                        let n = 0;
-                        for (let dy = -1; dy <= 1; dy++)
-                            for (let dx = -1; dx <= 1; dx++)
-                                if ((dx || dy) && tile[y + dy]?.[x + dx] === 1)
-                                    n++;
-                        return n;
-                    }
-                    for (let iter = 0; iter < 4; iter++) {
-                        const next = t.map((r) => [...r]);
-                        for (let y = 1; y < H - 1; y++)
-                            for (let x = 1; x < W - 1; x++) {
-                                const n = countNeighbors(t, x, y);
-                                next[y][x] =
-                                    n >= 4 || (t[y][x] === 1 && n >= 3) ? 1 : 0;
-                            }
-                        t = next;
-                    }
-                    for (let x = 0; x < W; x++) t[0][x] = t[H - 1][x] = 1;
-                    for (let y = 0; y < H; y++) t[y][0] = t[y][W - 1] = 1;
-                    return t;
-                },
-            );
-
-            reg(
-                "Noise Cave",
-                "caves",
-                "A cave carved using fractal noise - smoother, more natural contours.",
-                [AIR, DARK_WALL],
-                `// Noise Cave - uses fractal noise for cave contours
-const defs = [ {}, { solid: true, color: '#2a2a3a' } ];
-const W = 20, H = 20, OFF = Math.random() * 1000;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-for (let y = 0; y < H; y++) {
-  for (let x = 0; x < W; x++) {
-    const v = fractalNoise2D((x+OFF)/6, (y+OFF)/6, 3);
-    tiles[y][x] = v > 0.5 ? 0 : 1;
-  }
-}
-for (let x = 0; x < W; x++) tiles[0][x] = tiles[H-1][x] = 1;
-for (let y = 0; y < H; y++) tiles[y][0] = tiles[y][W-1] = 1;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS,
-                        OFF = rng() * 1000;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let y = 0; y < H; y++) {
-                        for (let x = 0; x < W; x++) {
-                            const v = fractalNoise2D(
-                                (x + OFF) / 6,
-                                (y + OFF) / 6,
-                                3,
-                            );
-                            t[y][x] = v > 0.5 ? 0 : 1;
-                        }
-                    }
-                    for (let x = 0; x < W; x++) t[0][x] = t[H - 1][x] = 1;
-                    for (let y = 0; y < H; y++) t[y][0] = t[y][W - 1] = 1;
-                    return t;
-                },
-            );
-
-            reg(
-                "Platform Layout",
-                "platforms",
-                "Multiple floating platforms at staggered heights - the skeleton of a platformer level.",
-                [AIR, GRASS, STONE_WALL, PLATFORM],
-                `// Platform Layout - staggered platforms at various heights
-const defs = [
-  {}, { solid: true, color: '#5a9a4a' },
-  { solid: true, color: '#6a7a8a' },
-  { solid: true, oneWay: true, color: '#e8a030' },
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-// Ground at bottom
-for (let x = 0; x < W; x++) tiles[H-1][x] = 1;
-// Floating platforms at random heights
-const platYs = [2, 6, 10, 14, 16].map(y => [y, y]);
-const platXs = [[2,6],[8,12],[14,18],[2,5],[11,16]];
-for (let i = 0; i < platYs.length; i++) {
-  for (let x = platXs[i][0]; x <= platXs[i][1]; x++)
-    tiles[platYs[i][0]][x] = 3;
-}
-// Stone walls for decoration
-tiles[10][7] = tiles[11][7] = 2;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let x = 0; x < W; x++) t[H - 1][x] = 1;
-                    const platYs = [2, 6, 10, 14, 16];
-                    const platXs = [
-                        [2, 6],
-                        [8, 12],
-                        [14, 18],
-                        [2, 5],
-                        [11, 16],
-                    ];
-                    for (let i = 0; i < platYs.length; i++) {
-                        for (let x = platXs[i][0]; x <= platXs[i][1]; x++)
-                            t[platYs[i]][x] = 3;
-                    }
-                    return t;
-                },
-            );
-
-            reg(
-                "Staircase",
-                "platforms",
-                "A staircase of platforms leading upward - useful for vertical transitions.",
-                [AIR, STONE_WALL],
-                `// Staircase - ascending platforms
-const defs = [ {}, { solid: true, color: '#6a7a8a' } ];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-for (let i = 0; i < 8; i++) {
-  const sy = H - 2 - i * 2;
-  const sx = i * 2;
-  tiles[sy][sx] = tiles[sy][sx+1] = tiles[sy+1][sx] = tiles[sy+1][sx+1] = 1;
-}
-// Background wall
-for (let y = 0; y < H; y++) tiles[y][W-1] = 1;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let i = 0; i < 8; i++) {
-                        const sy = H - 2 - i * 2;
-                        const sx = i * 2;
-                        t[sy][sx] =
-                            t[sy][sx + 1] =
-                            t[sy + 1][sx] =
-                            t[sy + 1][sx + 1] =
-                                1;
-                    }
-                    for (let y = 0; y < H; y++) t[y][W - 1] = 1;
-                    return t;
-                },
-            );
-
-            reg(
-                "Bridge",
-                "platforms",
-                "Two cliffs with a bridge spanning between them.",
-                [AIR, GRASS, WOOD],
-                `// Bridge - two cliffs with a wood plank bridge
-const defs = [
-  {}, { solid: true, color: '#5a9a4a' }, { solid: true, color: '#6a4a2a' }
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-// Left cliff
-for (let y = 10; y < H; y++)
-  for (let x = 0; x < 6; x++) tiles[y][x] = 1;
-// Right cliff
-for (let y = 10; y < H; y++)
-  for (let x = 14; x < W; x++) tiles[y][x] = 1;
-// Bridge
-for (let x = 6; x < 14; x++) tiles[10][x] = 2;
-// Bridge supports
-tiles[11][6] = tiles[11][13] = 2;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let y = 10; y < H; y++)
-                        for (let x = 0; x < 6; x++) t[y][x] = 1;
-                    for (let y = 10; y < H; y++)
-                        for (let x = 14; x < W; x++) t[y][x] = 1;
-                    for (let x = 6; x < 14; x++) t[10][x] = 2;
-                    t[11][6] = t[11][13] = 2;
-                    return t;
-                },
-            );
-
-            reg(
-                "Arena",
-                "rooms",
-                "A large open arena with thick walls and corner watchtowers.",
-                [AIR, STONE_WALL, DARK_WALL],
-                `// Arena - open centre with corner towers
-const defs = [
-  {}, { solid: true, color: '#6a7a8a' }, { solid: true, color: '#2a2a3a' }
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-for (let y = 0; y < 3; y++)
-  for (let x = 0; x < W; x++) tiles[y][x] = 1;
-for (let y = H-3; y < H; y++)
-  for (let x = 0; x < W; x++) tiles[y][x] = 1;
-for (let x = 0; x < 3; x++)
-  for (let y = 3; y < H-3; y++) tiles[y][x] = 1;
-for (let x = W-3; x < W; x++)
-  for (let y = 3; y < H-3; y++) tiles[y][x] = 1;
-// Corner towers (dark stone)
-for (let y = 0; y < 3; y++)
-  for (let x = 0; x < 3; x++) tiles[y][x] = 2;
-for (let y = 0; y < 3; y++)
-  for (let x = W-3; x < W; x++) tiles[y][x] = 2;
-for (let y = H-3; y < H; y++)
-  for (let x = 0; x < 3; x++) tiles[y][x] = 2;
-for (let y = H-3; y < H; y++)
-  for (let x = W-3; x < W; x++) tiles[y][x] = 2;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let y = 0; y < 3; y++)
-                        for (let x = 0; x < W; x++) t[y][x] = 1;
-                    for (let y = H - 3; y < H; y++)
-                        for (let x = 0; x < W; x++) t[y][x] = 1;
-                    for (let x = 0; x < 3; x++)
-                        for (let y = 3; y < H - 3; y++) t[y][x] = 1;
-                    for (let x = W - 3; x < W; x++)
-                        for (let y = 3; y < H - 3; y++) t[y][x] = 1;
-                    for (let y = 0; y < 3; y++)
-                        for (let x = 0; x < 3; x++) t[y][x] = 2;
-                    for (let y = 0; y < 3; y++)
-                        for (let x = W - 3; x < W; x++) t[y][x] = 2;
-                    for (let y = H - 3; y < H; y++)
-                        for (let x = 0; x < 3; x++) t[y][x] = 2;
-                    for (let y = H - 3; y < H; y++)
-                        for (let x = W - 3; x < W; x++) t[y][x] = 2;
-                    return t;
-                },
-            );
-
-            reg(
-                "Lake",
-                "natural",
-                "A body of water surrounded by grass and sand, with reeds.",
-                [AIR, GRASS, WATER, SAND],
-                `// Lake - water surrounded by sandbanks and grass
-const defs = [
-  {}, { solid: true, color: '#5a9a4a' },
-  { color: '#1a5599' }, { color: '#d4b878' },
-];
-const W = 20, H = 20;
-// Start with grass
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-// Carve lake circle
-const cx = 10, cy = 10, r = 6;
-for (let y = 0; y < H; y++)
-  for (let x = 0; x < W; x++) {
-    const d = Math.hypot(x-cx, y-cy);
-    if (d < r) tiles[y][x] = 2;     // water
-    else if (d < r+1.5) tiles[y][x] = 3;  // sand
-  }`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    const cx = 10,
-                        cy = 10,
-                        r = 6;
-                    for (let y = 0; y < H; y++)
-                        for (let x = 0; x < W; x++) {
-                            const d = Math.hypot(x - cx, y - cy);
-                            if (d < r) t[y][x] = 2;
-                            else if (d < r + 1.5) t[y][x] = 3;
-                        }
-                    return t;
-                },
-            );
-
-            reg(
-                "Forest Patch",
-                "natural",
-                "A cluster of trees with trunks and leaf canopies.",
-                [AIR, GRASS, WOOD, LEAVES],
-                `// Forest Patch - trees scattered on grass
-const defs = [
-  {}, { solid: true, color: '#5a9a4a' },
-  { solid: true, color: '#6a4a2a' }, { color: '#3a8a3a' },
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-function placeTree(t, x, y) {
-  if (y < 2) return;
-  t[y][x] = 2; t[y-1][x] = 2;
-  for (let dy = -2; dy <= 0; dy++)
-    for (let dx = -2; dx <= 2; dx++) {
-      const lx = x+dx, ly = y-1+dy;
-      if (lx>=0 && lx<W && ly>=0 && ly<H && t[ly][lx] !== 2)
-        t[ly][lx] = 3;
-    }
-}
-// Place 6 trees
-const treePositions = [[4,14],[8,12],[13,14],[5,7],[11,6],[16,9]];
-for (const [x,y] of treePositions) placeTree(tiles, x, y);`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    function placeTree(tile, x, y) {
-                        if (y < 2) return;
-                        tile[y][x] = 2;
-                        tile[y - 1][x] = 2;
-                        for (let dy = -2; dy <= 0; dy++)
-                            for (let dx = -2; dx <= 2; dx++) {
-                                const lx = x + dx,
-                                    ly = y - 1 + dy;
-                                if (
-                                    lx >= 0 &&
-                                    lx < W &&
-                                    ly >= 0 &&
-                                    ly < H &&
-                                    tile[ly][lx] !== 2
-                                )
-                                    tile[ly][lx] = 3;
-                            }
-                    }
-                    const pos = [
-                        [4, 14],
-                        [8, 12],
-                        [13, 14],
-                        [5, 7],
-                        [11, 6],
-                        [16, 9],
-                    ];
-                    for (const [x, y] of pos) placeTree(t, x, y);
-                    return t;
-                },
-            );
-
-            reg(
-                "Lava Pit",
-                "natural",
-                "A pit of lava with stone walls and bridges.",
-                [AIR, STONE_WALL, LAVA, WOOD],
-                `// Lava Pit - dangerous floor with crossing bridges
-const defs = [
-  {}, { solid: true, color: '#6a7a8a' },
-  { color: '#d93030' }, { solid: true, color: '#6a4a2a' },
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-// Walls around
-for (let x = 0; x < W; x++) tiles[0][x] = tiles[H-1][x] = 1;
-for (let y = 0; y < H; y++) tiles[y][0] = tiles[y][W-1] = 1;
-// Lava floor
-for (let y = 2; y < H-2; y++)
-  for (let x = 2; x < W-2; x++) tiles[y][x] = 2;
-// Wood bridges crossing
-for (let x = 3; x < W-3; x++) tiles[6][x] = tiles[13][x] = 3;
-for (let y = 3; y < H-3; y++) tiles[y][5] = tiles[y][14] = 3;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let x = 0; x < W; x++) t[0][x] = t[H - 1][x] = 1;
-                    for (let y = 0; y < H; y++) t[y][0] = t[y][W - 1] = 1;
-                    for (let y = 2; y < H - 2; y++)
-                        for (let x = 2; x < W - 2; x++) t[y][x] = 2;
-                    for (let x = 3; x < W - 3; x++) t[6][x] = t[13][x] = 3;
-                    for (let y = 3; y < H - 3; y++) t[y][5] = t[y][14] = 3;
-                    return t;
-                },
-            );
-
-            reg(
-                "Dungeon Corridor",
-                "rooms",
-                "A winding corridor with branching passages.",
-                [AIR, DARK_WALL],
-                `// Dungeon Corridor - winding path with branches
-const defs = [ {}, { solid: true, color: '#2a2a3a' } ];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-// Main corridor (horizontal)
-for (let x = 2; x < W-2; x++) tiles[10][x] = tiles[11][x] = 0;
-// Vertical branches
-for (let y = 4; y <= 10; y++) tiles[y][5] = tiles[y][6] = 0;
-for (let y = 10; y <= 16; y++) tiles[y][13] = tiles[y][14] = 0;
-// Small room at end
-for (let y = 8; y <= 13; y++)
-  for (let x = 16; x <= 18; x++) tiles[y][x] = 0;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    for (let x = 2; x < W - 2; x++) t[10][x] = t[11][x] = 0;
-                    for (let y = 4; y <= 10; y++) t[y][5] = t[y][6] = 0;
-                    for (let y = 10; y <= 16; y++) t[y][13] = t[y][14] = 0;
-                    for (let y = 8; y <= 13; y++)
-                        for (let x = 16; x <= 18; x++) t[y][x] = 0;
-                    return t;
-                },
-            );
-
-            reg(
-                "Ruins",
-                "rooms",
-                "Broken walls and rubble - the remains of an old structure.",
-                [AIR, STONE_WALL, DARK_WALL],
-                `// Ruins - broken walls with gaps
-const defs = [
-  {}, { solid: true, color: '#6a7a8a' }, { solid: true, color: '#2a2a3a' }
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(1));
-// Carve out random chunks to make it "ruined"
-for (let y = 1; y < H-1; y++)
-  for (let x = 1; x < W-1; x++)
-    if (Math.random() < 0.35) tiles[y][x] = 0;
-// Outline some rooms
-for (let y = 3; y <= 8; y++)
-  for (let x = 3; x <= 8; x++) tiles[y][x] = 0;
-for (let y = 11; y <= 16; y++)
-  for (let x = 11; x <= 16; x++) tiles[y][x] = 0;
-// Rubble piles (dark)
-tiles[8][3] = tiles[8][4] = tiles[9][3] = 2;
-tiles[11][11] = tiles[11][12] = tiles[12][11] = 2;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(1));
-                    for (let y = 1; y < H - 1; y++)
-                        for (let x = 1; x < W - 1; x++)
-                            if (rng() < 0.35) t[y][x] = 0;
-                    for (let y = 3; y <= 8; y++)
-                        for (let x = 3; x <= 8; x++) t[y][x] = 0;
-                    for (let y = 11; y <= 16; y++)
-                        for (let x = 11; x <= 16; x++) t[y][x] = 0;
-                    t[8][3] = t[8][4] = t[9][3] = 2;
-                    t[11][11] = t[11][12] = t[12][11] = 2;
-                    return t;
-                },
-            );
-
-            reg(
-                "Beach",
-                "natural",
-                "A shoreline where water meets sand and grass.",
-                [AIR, GRASS, WATER, SAND],
-                `// Beach - water → sand → grass transition
-const defs = [
-  {}, { solid: true, color: '#5a9a4a' },
-  { color: '#1a5599' }, { color: '#d4b878' },
-];
-const W = 20, H = 20;
-const tiles = Array.from({ length: H }, () => Array(W).fill(0));
-for (let y = 0; y < H; y++) {
-  for (let x = 0; x < W; x++) {
-    if (y > 14) tiles[y][x] = 2;         // water
-    else if (y > 12) tiles[y][x] = 3;    // sand
-    else if (x < 3 || x > 16) tiles[y][x] = 1;  // grass sides
-    else tiles[y][x] = 0;                // air
-  }
-}
-// Palm trees
-tiles[12][4] = tiles[11][4] = 1;
-tiles[10][4] = 0;
-tiles[12][15] = tiles[11][15] = 1;
-tiles[10][15] = 0;`,
-                function (rng) {
-                    const W = PREVIEW_COLS,
-                        H = PREVIEW_ROWS;
-                    const t = Array.from({ length: H }, () => Array(W).fill(0));
-                    for (let y = 0; y < H; y++)
-                        for (let x = 0; x < W; x++) {
-                            if (y > 14) t[y][x] = 2;
-                            else if (y > 12) t[y][x] = 3;
-                            else if (x < 3 || x > 16) t[y][x] = 1;
-                            else t[y][x] = 0;
-                        }
-                    return t;
-                },
-            );
-
-            function showPattern(idx) {
-                const p = registry[idx];
-                if (!p) return;
-                currentIdx = idx;
-                currentSeed = (Math.random() * 100000) | 0;
-
-                document.getElementById("pattern-name").textContent = p.name;
-                document.getElementById("pattern-desc").textContent = p.desc;
-                document.getElementById("pattern-count").textContent =
-                    `${idx + 1} / ${registry.length}`;
-
-                const rng = mulberry32(currentSeed);
-                const tiles = p.fn(rng);
-
-                renderPreview(
-                    p.defs,
-                    tiles,
-                    PREVIEW_COLS,
-                    PREVIEW_ROWS,
-                    TILE_SZ,
+                document.getElementById("seed-display").textContent = seed;
+                document.getElementById("controls").innerHTML =
+                    m.controls + "<br />Get the coins, then the blue exit<br />R new level · 1 2 3 level type";
+                document.getElementById("code").textContent =
+                    m.code(seed) +
+                    "\nconst map = tilemapFromGrid(level.tiles, 16, [floor, wall]);" +
+                    "\n// level.start, level.exit, level.spots: tile positions";
+                document.querySelectorAll(".modes .btn").forEach((b) =>
+                    b.classList.toggle("active", b.dataset.mode === mode),
                 );
+                history.replaceState(null, "", `#${mode}-${seed}`);
+            }
 
-                document.getElementById("legend").innerHTML = buildLegend(
-                    p.defs,
-                );
+            function setMode(m) {
+                mode = m;
+                cleared = 0;
+                build();
+            }
+            function newLevel() {
+                build();
+            }
 
-                const wallCount = tiles.flat().filter((v, i) => {
-                    const def = p.defs[v];
-                    return def?.solid;
-                }).length;
-                document.getElementById("info-size").textContent =
-                    `${PREVIEW_COLS}×${PREVIEW_ROWS} tiles`;
-                document.getElementById("info-tiles").textContent =
-                    `${wallCount} solid tiles`;
+            bindAction("left", ["ArrowLeft", "KeyA"]);
+            bindAction("right", ["ArrowRight", "KeyD"]);
+            bindAction("up", ["ArrowUp", "KeyW"]);
+            bindAction("down", ["ArrowDown", "KeyS"]);
+            bindAction("jump", ["Space", "ArrowUp", "KeyW"]);
+            bindAction("new", "KeyR");
 
-                // Code
-                document.getElementById("code-display").textContent = p.code;
+            const near = (a, b, r) =>
+                Math.abs(a.x + 5 - (b.x + 5)) < r && Math.abs(a.y + 6 - (b.y + 5)) < r;
 
-                // Update active category
-                document
-                    .querySelectorAll(".categories button")
-                    .forEach((btn) => {
-                        btn.classList.toggle(
-                            "active",
-                            btn.dataset.cat === p.cat ||
-                                btn.dataset.cat === "all",
-                        );
+            engineStart({
+                parent: document.getElementById("canvas-container"),
+                scaleMode: "fit",
+                size: { width: W, height: H },
+                pixelated: true,
+                update(dt) {
+                    if (actionPressed("new")) newLevel();
+                    if (keyPressed("Digit1")) setMode("dungeon");
+                    if (keyPressed("Digit2")) setMode("caves");
+                    if (keyPressed("Digit3")) setMode("platformer");
+
+                    const side = MODES[mode].side;
+                    const dx = (actionDown("right") ? 1 : 0) - (actionDown("left") ? 1 : 0);
+                    if (side) {
+                        player.vel.x = dx * 110;
+                        player.vel.y = Math.min(player.vel.y + 900 * dt, 500);
+                        if (player.onGround && actionPressed("jump")) {
+                            player.vel.y = -330;
+                            playSound(sfx.jump());
+                        }
+                    } else {
+                        const dy = (actionDown("down") ? 1 : 0) - (actionDown("up") ? 1 : 0);
+                        player.vel.set(dx, dy);
+                        if (dx || dy) player.vel.normalize().scale(100);
+                    }
+                    const res = moveTilemap({ pos: player.pos, size: player.size }, player.vel, map, dt);
+                    player.pos.set(res.pos.x, res.pos.y);
+                    if (side) {
+                        player.onGround = res.touching.bottom;
+                        if (res.touching.bottom || res.touching.top) player.vel.y = 0;
+                        // Fell into a gap: back to the start.
+                        if (player.pos.y > MODES[mode].size[1] * TILE) build(seed);
+                    }
+
+                    coins = coins.filter((c) => {
+                        const hit = near(player.pos, c, 10);
+                        if (hit) playSound(sfx.coin());
+                        return !hit;
                     });
-            }
-
-            function nextPattern() {
-                showPattern((currentIdx + 1) % registry.length);
-            }
-
-            function prevPattern() {
-                showPattern(
-                    (currentIdx - 1 + registry.length) % registry.length,
-                );
-            }
-
-            function randomPattern() {
-                let idx;
-                do {
-                    idx = (Math.random() * registry.length) | 0;
-                } while (idx === currentIdx && registry.length > 1);
-                showPattern(idx);
-            }
-
-            function randomizeVariation() {
-                currentSeed = (Math.random() * 100000) | 0;
-                showPattern(currentIdx);
-            }
-
-            function filterByCat(cat) {
-                const list =
-                    cat === "all"
-                        ? registry
-                        : registry.filter((p) => p.cat === cat);
-                if (list.length === 0) return;
-                const idx = registry.indexOf(list[0]);
-                showPattern(idx);
-
-                document
-                    .querySelectorAll(".categories button")
-                    .forEach((btn) => {
-                        btn.classList.toggle("active", btn.dataset.cat === cat);
-                    });
-            }
-
-            function selectCode() {
-                const el = document.getElementById("code-display");
-                const range = document.createRange();
-                range.selectNodeContents(el);
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(range);
-            }
-
-            function buildCategories() {
-                const cats = new Set(registry.map((p) => p.cat));
-                const container = document.getElementById("categories");
-                container.innerHTML =
-                    '<button data-cat="all" class="active" onclick="filterByCat(\'all\')">All</button>';
-                for (const cat of ["rooms", "caves", "platforms", "natural"]) {
-                    if (cats.has(cat)) {
-                        container.innerHTML += `<button data-cat="${cat}" onclick="filterByCat('${cat}')">${cat.charAt(0).toUpperCase() + cat.slice(1)}</button>`;
+                    if (!coins.length && near(player.pos, exit, 10)) {
+                        cleared++;
+                        playSound(sfx.powerup());
+                        build();
                     }
-                }
-            }
+                    camera.update(dt);
+                },
+                render() {
+                    clear(MODES[mode].bg);
+                    camera.apply();
+                    map.render(0, 0, camera);
+                    const bob = Math.sin(time * 4) * 1.5;
+                    drawSprite(texExit, vec2(exit.x - 3, exit.y - 4 + bob), vec2(16, 16), {
+                        color: coins.length ? "#555566" : undefined,
+                    });
+                    for (const c of coins) drawSprite(texCoin, vec2(c.x, c.y + bob), vec2(10, 10));
+                    drawSprite(texPlayer, vec2(player.pos.x - 3, player.pos.y - 4), vec2(16, 16));
+                    camera.end();
 
-            document.addEventListener("keydown", (e) => {
-                if (e.key === "ArrowRight") nextPattern();
-                if (e.key === "ArrowLeft") prevPattern();
-                if (e.key === "r" || e.key === "R") randomPattern();
-                if (e.key === " ") {
-                    e.preventDefault();
-                    randomizeVariation();
-                }
+                    const msg = coins.length
+                        ? `${level.spots.length - coins.length}/${level.spots.length} coins`
+                        : "Exit open!";
+                    drawRect(vec2(4, 4), vec2(196, 15), "rgba(17,17,27,0.75)");
+                    drawText(`${msg}  ·  cleared ${cleared}`, vec2(8, 7), { color: "#cdd6f4", size: 7 });
+                },
             });
 
-            buildCategories();
-            showPattern(0);
+            const [m, s] = location.hash.slice(1).split("-");
+            if (MODES[m]) mode = m;
+            build(Number.isFinite(parseInt(s, 10)) ? parseInt(s, 10) : undefined);
+
+            addTouchControls({
+                left: "ArrowLeft",
+                right: "ArrowRight",
+                up: "ArrowUp",
+                down: "ArrowDown",
+                buttons: [
+                    { id: "jump", label: "JUMP", keys: "Space" },
+                    { id: "new", label: "NEW", keys: "KeyR" },
+                ],
+            });
         </script>
     </body>
 </html>
