@@ -1,5 +1,6 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
+import { notifyGpuRestored } from "./gpuEvents";
 import { Color } from "./color";
 import { ensureDefaultFontFace } from "./font";
 import { layoutText, type VersionedCanvas } from "./glyphAtlas";
@@ -485,6 +486,13 @@ export class WebGPURenderer implements Renderer {
             this.device = null;
             return;
         }
+        // The GPU can go away (driver reset, too many tabs, a laptop switching
+        // graphics cards). Build everything again on a new device when it does.
+        const device = this.device;
+        device.lost?.then((info: GPUAny) => {
+            if (this.destroyed || info?.reason === "destroyed" || this.device !== device) return;
+            this.recoverFromDeviceLoss(String(info?.message ?? ""));
+        });
 
         this.context = this.canvas.getContext("webgpu") as GPUAny;
         if (!this.context) {
@@ -600,6 +608,35 @@ export class WebGPURenderer implements Renderer {
         this.bindGroupAdd = this.createBindGroup(this.pipelineAdd);
 
         this.ready = true;
+    }
+
+    // Device loss
+
+    private recoverFromDeviceLoss(message: string): void {
+        console.warn(`[tinyts] WebGPU device lost${message ? `: ${message}` : ""}; starting it again`);
+        this.ready = false;
+        this.initializing = false;
+        this.pass = this.commandEncoder = this.frameTextureView = null;
+        this.sceneTarget = this.bloomA = this.bloomB = null;
+        this.atlasRegions = new WeakMap();
+        this.shelfX = this.shelfY = this.shelfRowH = 0;
+        this.instanceCount = 0;
+        this.configuredWidth = this.configuredHeight = 0;
+        const frameBuffers = [...this.frameBuffers.keys()];
+        this.frameBuffers.clear();
+        this.boundFrameBuffer = null;
+        this.context?.unconfigure?.();
+        this.device = null;
+        // If a new device can't be had, init() hands over to the next renderer.
+        void this.init().then(() => {
+            if (this.ready) {
+                for (const fb of frameBuffers) this.attachFrameBuffer(fb);
+                notifyGpuRestored();
+            } else if (this.fallback) {
+                // Drawing goes on with the next renderer, which doesn't know the old framebuffers.
+                notifyGpuRestored(true);
+            }
+        });
     }
 
     // Fallback
@@ -786,10 +823,17 @@ export class WebGPURenderer implements Renderer {
             return this.fallback.createFrameBuffer(width, height);
         const fb: FrameBuffer = { width, height };
         if (!this.ready) return fb;
+        this.attachFrameBuffer(fb);
+        return fb;
+    }
+
+    /** Give a framebuffer its GPU texture and atlas space (again, after a lost device). */
+    private attachFrameBuffer(fb: FrameBuffer): void {
+        const { width, height } = fb;
         const region = this.reserveRegion(width, height);
         if (!region) {
             console.warn("[tinyts] WebGPU texture atlas full, framebuffer can't be drawn");
-            return fb;
+            return;
         }
         const texture = this.device.createTexture({
             size: [width, height],
@@ -805,7 +849,6 @@ export class WebGPURenderer implements Renderer {
             region,
             image: { width, height, _tinytsAtlasRegion: region },
         });
-        return fb;
     }
 
     bindFrameBuffer(fb: FrameBuffer | null): void {
