@@ -68,6 +68,64 @@
                 angle: 0,
             };
 
+
+            // ─── Art ─────────────────────────────────────────────────────
+            // One letter per pixel, looked up in a palette, drawn 2× bigger.
+            function pixelArt(rows, palette, scale = 2) {
+                const c = document.createElement("canvas");
+                c.width = rows[0].length * scale;
+                c.height = rows.length * scale;
+                const ctx = c.getContext("2d");
+                rows.forEach((row, y) =>
+                    [...row].forEach((ch, x) => {
+                        if (!palette[ch]) return;
+                        ctx.fillStyle = palette[ch];
+                        ctx.fillRect(x * scale, y * scale, scale, scale);
+                    }),
+                );
+                return c;
+            }
+
+            // The bird has three wing positions; the wing row moves up and down.
+            const BIRD_COLORS = { o: "#11111b", y: "#f9e2af", Y: "#fab387", w: "#ffffff", e: "#11111b", b: "#fe8019", W: "#fff4dc" };
+            const BIRD = [
+                ["...ooooo...", "..oWWyywwo.", ".oWWWyywewo", "ooooyyyywwo", "oyyyyyybbbb", "oyyyYYbbbo.", ".oYYYYYYoo.", "..oooooo..."],
+                ["...ooooo...", "..oyyyywwo.", ".oyyyyywewo", "oWWWWyyywwo", "ooooyyybbbb", "oyyyYYbbbo.", ".oYYYYYYoo.", "..oooooo..."],
+                ["...ooooo...", "..oyyyywwo.", ".oyyyyywewo", "oyyyyyyywwo", "ooooyyybbbb", "oWWWWYbbbo.", ".oWWYYYYoo.", "..oooooo..."],
+            ].map((rows) => pixelArt(rows, BIRD_COLORS));
+
+            const CLOUD = pixelArt([
+                ".....wwww.......",
+                "...wwwwwwww.ww..",
+                ".wwwwwwwwwwwwwww",
+                "wwwwwwwwwwwwwwww",
+                ".gggggggggggggg.",
+            ], { w: "rgba(255, 255, 255, 0.85)", g: "rgba(205, 214, 244, 0.6)" }, 3);
+            const clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 150 + rand(0, 60), y: rand(40, 140), speed: rand(8, 16) }));
+
+            // The gaps are stone pillars: brick courses, lit on the left, with a mossy cap.
+            const STONE = { edge: "#11111b", base: "#585b70", light: "#7f849c", dark: "#45475a", mortar: "#313244", moss: "#40a02b", mossLight: "#a6e3a1" };
+            function drawPillar(pos, size) {
+                drawRect(pos, size, STONE.edge);
+                const x = pos.x + 2, y = pos.y + 2, w = size.x - 4, h = size.y - 4;
+                if (h <= 0) return;
+                drawRect(vec2(x, y), vec2(w, h), STONE.base);
+                drawRect(vec2(x, y), vec2(4, h), STONE.light);
+                drawRect(vec2(x + w - 6, y), vec2(6, h), STONE.dark);
+                // Mortar lines every 10px, joints staggered row by row.
+                for (let row = 0, by = y + 9; by < y + h; row++, by += 10) {
+                    drawRect(vec2(x, by), vec2(w, 1), STONE.mortar);
+                    drawRect(vec2(x + (row % 2 ? 10 : 20), by - 9), vec2(1, 9), STONE.mortar);
+                }
+            }
+            function drawCap(pos, size, mossOnTop) {
+                drawPillar(pos, size);
+                const my = mossOnTop ? pos.y : pos.y + size.y - 5;
+                drawRect(vec2(pos.x, my), vec2(size.x, 5), STONE.edge);
+                drawRect(vec2(pos.x + 1, my + 1), vec2(size.x - 2, 3), STONE.moss);
+                drawRect(vec2(pos.x + 1, my + 1), vec2(size.x - 2, 1), STONE.mossLight);
+            }
+
             let pipes = [];
             let score = 0;
             let highScore = 0;
@@ -245,62 +303,46 @@
                         );
                     }
 
-                    const hillW = 100;
-                    for (let x = 0; x < W + hillW; x += hillW) {
-                        const hOffset = Math.sin((x + time * 6) * 0.01) * 12;
-                        drawCircle(
-                            vec2(x - ((time * 15) % hillW), H - 15),
-                            45 + hOffset,
-                            "rgba(49, 50, 68, 0.12)",
-                        );
+                    // Dusk sky in bands, darkest at the top.
+                    const sky = ["#1e1e3f", "#2a2752", "#3b3168", "#56407a", "#7a4f84", "#a5627f", "#d27d7a", "#f0a07a"];
+                    sky.forEach((c, i) => drawRect(vec2(0, 30 + i * 32), vec2(W, i === sky.length - 1 ? H : 33), c));
+
+                    for (const c of clouds) {
+                        const x = ((c.x - time * c.speed) % (W + 60) + W + 60) % (W + 60) - 60;
+                        drawSprite(CLOUD, vec2(x, c.y), vec2(48, 15));
                     }
 
-                    for (const p of pipes) {
-                        drawRect(p.pos, p.size, "#313244");
-                        drawRectOutline(p.pos, p.size, "#45475a", 1);
-
-                        if (p.type === "top") {
-                            const capPos = vec2(p.pos.x - 2, p.size.y - 8);
-                            drawRect(capPos, vec2(p.size.x + 4, 8), "#45475a");
-                            drawRectOutline(
-                                capPos,
-                                vec2(p.size.x + 4, 8),
-                                "#585b70",
-                                1,
-                            );
-                        } else {
-                            const capPos = vec2(p.pos.x - 2, p.pos.y);
-                            drawRect(capPos, vec2(p.size.x + 4, 8), "#45475a");
-                            drawRectOutline(
-                                capPos,
-                                vec2(p.size.x + 4, 8),
-                                "#585b70",
-                                1,
-                            );
+                    // Two rows of hills, the far one slower.
+                    for (const [speed, base, r, col] of [[10, H - 30, 60, "#3b2a55"], [25, H - 15, 42, "#2a1f3d"]]) {
+                        const step = r * 1.6;
+                        for (let x = -step; x < W + step; x += step) {
+                            const hx = x - ((time * speed) % step);
+                            drawCircle(vec2(hx, base), r + Math.sin(x * 0.05) * 8, col);
                         }
                     }
 
-                    drawRect(vec2(0, H - 15), vec2(W, 15), "#181825");
-                    drawLine(vec2(0, H - 15), vec2(W, H - 15), "#a6e3a1", 2);
+                    for (const p of pipes) {
+                        if (p.type === "top") {
+                            drawPillar(vec2(p.pos.x, p.pos.y - 2), vec2(p.size.x, p.size.y - 10));
+                            drawCap(vec2(p.pos.x - 3, p.size.y - 14), vec2(p.size.x + 6, 14), false);
+                        } else {
+                            drawPillar(vec2(p.pos.x, p.pos.y + 10), vec2(p.size.x, p.size.y));
+                            drawCap(vec2(p.pos.x - 3, p.pos.y), vec2(p.size.x + 6, 14), true);
+                        }
+                    }
+
+                    // Ground: grass edge and scrolling dirt stripes.
+                    drawRect(vec2(0, H - 15), vec2(W, 15), "#5e3d28");
+                    drawRect(vec2(0, H - 15), vec2(W, 4), "#40a02b");
+                    drawRect(vec2(0, H - 15), vec2(W, 1), "#a6e3a1");
+                    const scroll = gameState === "playing" ? (time * 95) % 16 : 0;
+                    for (let x = -scroll; x < W; x += 16) drawRect(vec2(x, H - 9), vec2(8, 2), "#7f5539");
 
                     if (gameState !== "gameover") {
-                        drawRect(bird.pos, bird.size, "#f9e2af");
-                        const eyeX = bird.pos.x + bird.size.x - 4;
-                        drawRect(
-                            vec2(eyeX, bird.pos.y + 2),
-                            vec2(2, 2),
-                            "#11111b",
-                        );
-                        drawRect(
-                            vec2(bird.pos.x + 2, bird.pos.y + 4),
-                            vec2(5, 4),
-                            "#fab387",
-                        );
-                        drawRect(
-                            vec2(bird.pos.x + bird.size.x, bird.pos.y + 5),
-                            vec2(3, 3),
-                            "#f38ba8",
-                        );
+                        // Flap fast while rising, glide (wing level) while falling.
+                        const frame = bird.vel.y < 0 || gameState === "idle" ? Math.floor(time * 12) % 3 : 1;
+                        const center = vec2(bird.pos.x + bird.size.x / 2, bird.pos.y + bird.size.y / 2);
+                        drawSprite(BIRD[frame], vec2(center.x - 11, center.y - 8), vec2(22, 16), { angle: bird.angle });
                     }
 
                     renderParticles();
