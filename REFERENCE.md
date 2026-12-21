@@ -27,6 +27,7 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
   - [Tilemap](#tilemap)
   - [Tilemap Helpers](#tilemap-helpers)
   - [Noise](#noise)
+  - [Level Generators](#level-generators)
   - [Verlet Physics](#verlet-physics)
   - [Spatial Grid](#spatial-grid)
 - [FX & Particle Presets](#fx--particle-presets)
@@ -172,6 +173,8 @@ Defined in [math.ts](src/core/math.ts)
   Generates a pseudo-random integer in the range [min, max].
 - **`choose<T>(arr: T[]): T`**
   Picks a random item from the provided array.
+- **`createRng(seed?: number): Rng`**
+  Seeded random generator (defined in [random.ts](src/core/random.ts)). Call `rng()` for a float in [0, 1); also `rng.range(min, max)`, `rng.int(min, max)`, `rng.pick(arr)`, `rng.chance(p)`, `rng.shuffle(arr)` and `rng.seed`. Same seed, same sequence.
 
 ### Assets
 
@@ -466,6 +469,8 @@ Defined in [tilemap.ts](src/physics/tilemap.ts)
 
 - **`createTilemap(width: number, height: number, tileSize: number, tileDefs: TileDef[]): TileMap`**
   Creates a grid-based map structure.
+- **`tilemapFromGrid(tiles: number[][], tileSize: number, tileDefs: TileDef[]): TileMap`**
+  Creates a tilemap around an existing grid, such as a generator's `tiles`.
 - **`tilemapFromString(mapStr: string, legend: Record<string, Partial<TileDef> & { spawn?: string }>, tileSize?: number): TileMap`**
   Loads a tilemap directly from an ascii layout string.
 - **`moveTilemap(body: AABB, velocity: Vec2, map: TileMap, dt: number): MoveResult`**
@@ -476,7 +481,7 @@ Defined in [tilemap.ts](src/physics/tilemap.ts)
   - `worldToTile(worldPos: Vec2): Vec2` - Converts world position to grid indices.
   - `tileToWorld(tx: number, ty: number): Vec2` - Converts grid index to world position (top-left).
   - `getSpawn(name: string, index?: number): Vec2 | undefined` - Locates the world center of spawn points.
-  - `render(offsetX?: number, offsetY?: number): void` - Draws all tiles using active settings.
+  - `render(offsetX?: number, offsetY?: number, camera?: Camera): void` - Draws each tile's `image` (or its `color` when it has none). Give `image` an array for variants; each cell keeps the same pick. Pass your camera to draw only the tiles it can see.
 
 ### Tilemap Helpers
 
@@ -497,10 +502,31 @@ Defined in [tilemapHelpers.ts](src/physics/tilemapHelpers.ts)
 
 Defined in [noise.ts](src/physics/noise.ts)
 
-- **`noise2D(x: number, y: number): number`**
-  Generates deterministic, continuous 2D value noise in the range [0, 1].
-- **`fractalNoise2D(x: number, y: number, octaves?: number, persistence?: number): number`**
+- **`noise2D(x: number, y: number, seed?: number): number`**
+  Generates deterministic, continuous 2D value noise in the range [0, 1]. Each seed gives a different field.
+- **`fractalNoise2D(x: number, y: number, octaves?: number, lacunarity?: number, gain?: number, seed?: number): number`**
   Layers multiple noise octaves to generate fractal landscapes or organic shapes.
+
+### Level Generators
+
+Defined in [generate.ts](src/physics/generate.ts)
+
+Each returns `{ tiles, width, height, seed, start, exit, spots }` in tile coordinates. Tile codes: `0` empty, `1` wall, `2` one-way platform. The exit and every spot can be reached from the start. Pass `seed` for the same level again; `spots` sets how many item spots come back.
+
+```ts
+const level = generateDungeon(48, 32, { seed: 7 });
+const map = tilemapFromGrid(level.tiles, 16, [
+    { image: assets.makeGroundTexture() },
+    { solid: true, image: assets.makeWallTexture() },
+]);
+```
+
+- **`generateCaves(width, height, { seed?, spots?, fill?, steps? })`**
+  Top-down caves; only the largest open area is kept. Start and exit sit at opposite ends.
+- **`generateDungeon(width, height, { seed?, spots?, rooms?, minRoom?, maxRoom? })`**
+  Top-down rooms joined by corridors; also returns `rooms`. Start in the first room, exit in the farthest.
+- **`generatePlatformer(width, height, { seed?, spots?, maxGap?, maxStep? })`**
+  Side-view level, left to right: ground with gaps of at most `maxGap` tiles (default 3), steps of at most `maxStep` (default 2), and one-way platforms. Start and exit stand on ground.
 
 ### Verlet Physics
 
