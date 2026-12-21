@@ -12,6 +12,7 @@
 - A lost GPU no longer leaves a blank game: WebGL2 rebuilds itself when the browser restores the context, and WebGPU asks for a new device (or hands over to the next renderer if it can't get one). `onGpuRestored(callback)` tells a game when to redraw framebuffers it drew only once.
 - Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
 - Tilemaps draw an `image` per tile (with variants), and new `tilemapFromGrid`, `createRng(seed)` and level generators `generateCaves`, `generateDungeon` and `generatePlatformer`. Noise takes an optional seed.
+- New Benchmark page in the examples: six set scenes on each renderer, with frames per second, frame time, engine time and draw calls, and a Markdown table to copy.
 
 ## v0.2.1
 
