@@ -149,6 +149,8 @@ Follow these steps to scaffold a project from scratch:
 
 ## Engine Highlights
 
+For how the loop, renderers, text, input, audio and ECS work inside, read [How TinyTS Works](ENGINE.md), also on the [docs site](https://tinyts.ujjwalvivek.com/documents/ENGINE).
+
 | Category             | Description                                                                 |
 | -------------------- | --------------------------------------------------------------------------- |
 | Overall Architecture | One active engine at a time, global helpers bound to it, clean modules      |
