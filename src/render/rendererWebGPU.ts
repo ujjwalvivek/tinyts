@@ -1775,15 +1775,7 @@ export class WebGPURenderer implements Renderer {
      * submitted first, and framebuffers get their space and pixels back.
      */
     private clearAtlas(): void {
-        this.flush();
-        if (this.pass) {
-            this.pass.end();
-            this.pass = null;
-        }
-        if (this.commandEncoder) {
-            this.device.queue.submit([this.commandEncoder.finish()]);
-            this.commandEncoder = null;
-        }
+        this.submitPending();
         this.atlasClearsThisFrame++;
         this.atlasEpoch++;
         this.atlasRegions = new WeakMap();
@@ -1806,6 +1798,19 @@ export class WebGPURenderer implements Renderer {
             );
         }
         if (encoder) this.device.queue.submit([encoder.finish()]);
+    }
+
+    /** Submit draws queued so far, so atlas writes after this don't change them. */
+    private submitPending(): void {
+        this.flush();
+        if (this.pass) {
+            this.pass.end();
+            this.pass = null;
+        }
+        if (this.commandEncoder) {
+            this.device.queue.submit([this.commandEncoder.finish()]);
+            this.commandEncoder = null;
+        }
     }
 
     /** Shelf-pack a w x h area in the atlas, or null when it's full. */
@@ -1835,7 +1840,7 @@ export class WebGPURenderer implements Renderer {
         return region;
     }
 
-    /** Re-upload a canvas that changed (a glyph atlas): same spot if it fits, else a new one. */
+    /** Re-upload a canvas that changed (a glyph atlas, or refreshTexture()): same spot if it fits, else a new one. */
     private refreshRegion(
         image: CanvasImageSource,
         region: AtlasRegion,
@@ -1845,6 +1850,8 @@ export class WebGPURenderer implements Renderer {
         if (img.width !== region.w || img.height !== region.h) {
             return this.packIntoAtlas(image);
         }
+        // Earlier draws this frame keep the old pixels.
+        this.submitPending();
         try {
             this.device.queue.copyExternalImageToTexture(
                 { source: image },
