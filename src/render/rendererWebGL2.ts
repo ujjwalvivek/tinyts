@@ -230,10 +230,33 @@ function createProgram(
     gl.attachShader(p, vs);
     gl.attachShader(p, fs);
     gl.linkProgram(p);
+    // Shaders are only needed until link; flag them for deletion with the program.
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
         throw new Error(`Program link error: ${gl.getProgramInfoLog(p)}`);
     }
     return p;
+}
+
+/**
+ * Check that WebGL2 works and the sprite shaders compile, on a throwaway
+ * canvas, so a failure never leaves a WebGL context on the game canvas.
+ * Uses the same shader source as the renderer and loses the probe context
+ * straight away so it doesn't count against the browser's context limit.
+ */
+export function probeWebGL2(): boolean {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    try {
+        gl.deleteProgram(createProgram(gl, VS, FS));
+        return true;
+    } catch (e) {
+        console.warn("[tinyts] WebGL2 shader probe failed:", e);
+        return false;
+    } finally {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
 }
 
 /** 2D renderer using WebGL2. */
@@ -266,6 +289,8 @@ export class WebGL2Renderer implements Renderer {
     private sceneBuffer: GLFrameBuffer | null = null;
     private bloomA: GLFrameBuffer | null = null;
     private bloomB: GLFrameBuffer | null = null;
+    /** Framebuffers made with createFrameBuffer, freed by destroy(). */
+    private userFrameBuffers = new Set<FrameBuffer>();
     private frameIndex = 0;
     private uViewSize: WebGLUniformLocation;
     private uCamera: WebGLUniformLocation;
@@ -1148,7 +1173,36 @@ export class WebGL2Renderer implements Renderer {
         );
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-        return { texture: tex, fbo, width, height };
+        const fb = { texture: tex, fbo, width, height };
+        this.userFrameBuffers.add(fb);
+        return fb;
+    }
+
+    /** Delete every GL object this renderer made, then release the context. */
+    destroy(): void {
+        const gl = this.gl;
+        for (const tex of this.texCache.values()) gl.deleteTexture(tex);
+        this.texCache.clear();
+        for (const fb of this.userFrameBuffers) {
+            if (fb.texture) gl.deleteTexture(fb.texture);
+            if (fb.fbo) gl.deleteFramebuffer(fb.fbo);
+        }
+        this.userFrameBuffers.clear();
+        this.deletePostBuffer(this.sceneBuffer);
+        this.deletePostBuffer(this.bloomA);
+        this.deletePostBuffer(this.bloomB);
+        this.sceneBuffer = this.bloomA = this.bloomB = null;
+        gl.deleteTexture(this.whiteTex);
+        gl.deleteBuffer(this.buffer);
+        gl.deleteBuffer(this.indexBuffer);
+        gl.deleteVertexArray(this.vao);
+        gl.deleteVertexArray(this.postVao);
+        gl.deleteProgram(this.program);
+        gl.deleteProgram(this.brightProgram);
+        gl.deleteProgram(this.blurProgram);
+        gl.deleteProgram(this.compositeProgram);
+        this.currentTex = null;
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
 
     /** Bind a framebuffer as the render target, or null for the main canvas. */
