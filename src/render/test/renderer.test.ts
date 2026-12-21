@@ -294,3 +294,48 @@ test('glow particles draw soft radial gradients on Canvas2D and spawn inside the
   assert.equal(grads.length, 40);
   mod.engineStop();
 });
+
+test('tilemap draws tile images, colours where there is no image, and culls to a camera', async () => {
+  const wall = { width: 16, height: 16, id: 'wall' };
+  const a = { width: 16, height: 16, id: 'a' };
+  const b = { width: 16, height: 16, id: 'b' };
+  let map, cam, mode = 'all';
+  const { dom, mod } = await setupEngine({
+    render() {
+      if (mode === 'all') map.render();
+      else map.render(0, 0, cam);
+    },
+  });
+  const tiles = Array.from({ length: 40 }, (_, y) =>
+    Array.from({ length: 60 }, (_, x) => (x === 0 ? 2 : y === 0 ? 1 : 0)),
+  );
+  map = mod.tilemapFromGrid(tiles, 16, [{ image: [a, b] }, { solid: true, image: wall }, { color: '#f00' }]);
+  cam = mod.createCamera({ pos: mod.vec2(320, 240), size: mod.vec2(160, 96) });
+
+  const count = () => {
+    const calls = dom.canvases[0].context.calls;
+    const imgs = calls.filter((c) => c[0] === 'drawImage').map((c) => c[1].id);
+    const reds = calls.filter((c) => c[0] === 'fillRect' && c[3] === 16).length;
+    calls.length = 0;
+    return { imgs, reds };
+  };
+  dom.runFrame(1);
+  const all = count();
+  assert.equal(all.imgs.length, 60 * 40 - 40);
+  assert.equal(all.imgs.filter((id) => id === 'wall').length, 59);
+  assert.equal(all.reds, 40);
+  // Variants: both used, same pick every frame.
+  assert.ok(all.imgs.includes('a') && all.imgs.includes('b'));
+  dom.runFrame(2);
+  assert.deepEqual(count().imgs, all.imgs);
+
+  mode = 'camera';
+  dom.runFrame(3);
+  const seen = count();
+  // 160x96 view = 10x6 tiles, plus a tile of padding on each side.
+  assert.ok(seen.imgs.length <= 14 * 10, `drew ${seen.imgs.length}`);
+  assert.ok(seen.imgs.length >= 10 * 6);
+  assert.equal(seen.reds, 0);
+
+  mod.engineStop();
+});

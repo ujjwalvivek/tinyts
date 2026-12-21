@@ -1,6 +1,7 @@
 import { Vec2 } from "../core/math";
-import { drawRect } from "../render/renderer2d";
+import { drawRect, drawSprite } from "../render/renderer2d";
 import type { AABB, MoveResult } from "./aabb";
+import type { Camera } from "../render/camera";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -8,8 +9,13 @@ import type { AABB, MoveResult } from "./aabb";
 export interface TileDef {
     /** Whether the tile blocks movement. */
     solid?: boolean;
-    /** Color for debug rendering. */
+    /** Fill colour, drawn when the tile has no `image`. */
     color?: string;
+    /**
+     * Image drawn for this tile by `render()`, stretched to the tile size.
+     * Give an array for variants: each cell picks one, the same one every frame.
+     */
+    image?: CanvasImageSource | CanvasImageSource[];
     /** Sprite index. */
     sprite?: number;
     /** Spawn point name. */
@@ -45,8 +51,11 @@ export interface TileMap {
     isSolid: (x: number, y: number, layer?: number) => boolean;
     /** Get world position of a spawn point. */
     getSpawn: (name: string, index?: number) => Vec2 | null;
-    /** Render the tilemap. */
-    render: (offsetX?: number, offsetY?: number) => void;
+    /**
+     * Render the tilemap. Pass the camera you draw with to skip tiles it can't
+     * see, which keeps big maps cheap.
+     */
+    render: (offsetX?: number, offsetY?: number, camera?: Camera) => void;
     /** Test collision of a box against the tilemap and return corrected position. */
     collisionTest: (
         pos: Vec2 | { x: number; y: number },
@@ -157,22 +166,57 @@ function buildTileMap(
 
     // ── Rendering ──────────────────────────────────────────────────────────
 
-    function render(offsetX: number = 0, offsetY: number = 0): void {
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
+    const tileVec = new Vec2(tileSize, tileSize);
+
+    function render(
+        offsetX: number = 0,
+        offsetY: number = 0,
+        camera?: Camera,
+    ): void {
+        let x0 = 0, y0 = 0, x1 = width, y1 = height;
+        if (camera && !camera.rotation) {
+            const hw = camera.size.x / 2 / camera.zoom;
+            const hh = camera.size.y / 2 / camera.zoom;
+            // Pad by a tile for camera shake and partial tiles at the edges.
+            x0 = Math.max(0, Math.floor((camera.pos.x - hw - offsetX) / tileSize) - 1);
+            y0 = Math.max(0, Math.floor((camera.pos.y - hh - offsetY) / tileSize) - 1);
+            x1 = Math.min(width, Math.ceil((camera.pos.x + hw - offsetX) / tileSize) + 1);
+            y1 = Math.min(height, Math.ceil((camera.pos.y + hh - offsetY) / tileSize) + 1);
+        }
+        // Group by image so GPU renderers switch textures once per image,
+        // not once per tile. Tiles don't overlap, so order doesn't matter.
+        const byImage = new Map<CanvasImageSource, number[]>();
+        for (let y = y0; y < y1; y++) {
+            for (let x = x0; x < x1; x++) {
                 const def = spriteDefs[tiles[y][x]];
-                if (def?.color) {
+                if (!def) continue;
+                let img = def.image;
+                if (Array.isArray(img)) {
+                    // Stable per-cell pick so variants don't flicker.
+                    let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663);
+                    h = Math.imul(h ^ (h >>> 13), 1274126177);
+                    img = img[(h >>> 16) % img.length];
+                }
+                if (img) {
+                    let list = byImage.get(img);
+                    if (!list) byImage.set(img, (list = []));
+                    list.push(x, y);
+                } else if (def.color) {
                     drawRect(
-                        new Vec2(
-                            x * tileSize + offsetX,
-                            y * tileSize + offsetY,
-                        ),
-                        new Vec2(tileSize, tileSize),
+                        new Vec2(x * tileSize + offsetX, y * tileSize + offsetY),
+                        tileVec,
                         def.color,
                     );
                 }
             }
         }
+        for (const [img, list] of byImage)
+            for (let i = 0; i < list.length; i += 2)
+                drawSprite(
+                    img,
+                    new Vec2(list[i] * tileSize + offsetX, list[i + 1] * tileSize + offsetY),
+                    tileVec,
+                );
     }
 
     // ── Spawn points (string-based only) ───────────────────────────────────
@@ -453,6 +497,39 @@ export function createTilemap(
     }
 
     return buildTileMap(tiles, width, height, tileSize, spriteDefs, legend);
+}
+
+/**
+ * Create a tilemap from an existing grid, such as the `tiles` a generator returns.
+ * The grid is used as is, not copied.
+ *
+ * @example
+ * ```ts
+ * const level = generateDungeon(40, 30, { seed: 7 });
+ * const map = tilemapFromGrid(level.tiles, 16, [
+ *   { image: assets.makeGroundTexture() },
+ *   { solid: true, image: assets.makeWallTexture() },
+ * ]);
+ * ```
+ */
+export function tilemapFromGrid(
+    tiles: number[][],
+    tileSize: number,
+    spriteDefs: (TileDef | undefined)[],
+): TileMap {
+    const legend: Record<string, TileDef> = {};
+    for (let i = 0; i < spriteDefs.length; i++) {
+        const def = spriteDefs[i];
+        if (def) legend[`s${i}`] = { sprite: i, ...def };
+    }
+    return buildTileMap(
+        tiles,
+        tiles[0]?.length ?? 0,
+        tiles.length,
+        tileSize,
+        spriteDefs,
+        legend,
+    );
 }
 
 // ─── Collision movement ─────────────────────────────────────────────────────
