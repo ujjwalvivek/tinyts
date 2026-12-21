@@ -80,11 +80,12 @@ export {
     bindFrameBuffer,
     drawFrameBuffer,
     getRendererStats,
+    setBlendMode,
     createRenderer,
 } from "./render/renderer2d";
 export { SpriteAnimation } from "./render/spriteAnimation";
 export type { SpriteAnimationConfig } from "./render/spriteAnimation";
-export type { FrameBuffer, RendererStats, Renderer, RendererBackend, SpriteOptions, TextOptions } from "./render/types";
+export type { FrameBuffer, RendererStats, Renderer, RendererBackend, SpriteOptions, TextOptions, BlendMode } from "./render/types";
 export type {
     PostProcessingConfig,
     BloomConfig,

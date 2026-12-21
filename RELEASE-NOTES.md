@@ -9,6 +9,7 @@
 - `engineStop()` frees GPU resources; colours accept `rgb()`, `hsl()` and CSS names; the voice limit counts stopped voices correctly; the font no longer requests missing files.
 - `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
 - CI runs on pull requests and builds the game.
+- Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
 
 ## v0.2.1
 
