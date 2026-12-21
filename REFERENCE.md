@@ -21,6 +21,7 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
 - [Audio Module](#audio-module)
   - [Audio Manager & Synth](#audio-manager--synth)
   - [Music Sequencer](#music-sequencer)
+  - [Ready-made Music](#ready-made-music)
   - [Audio Presets](#audio-presets)
 - [Physics Module](#physics-module)
   - [AABB Physics](#aabb-physics)
@@ -415,17 +416,36 @@ Defined in [audio.ts](src/audio/audio.ts)
 - **`midiToFreq(note: number): number`**
   Converts a MIDI pitch index to frequency (Hz).
 - **`Pattern`** (Class)
-  Stores note sequences for a channel track:
-  - `constructor(name: string, notes: TimedNote[])`
+  A named list of timed notes: `new Pattern(name, notes, bars = 1, beatsPerBar = 4)`. Each note is `{ beat, note, duration, velocity?, slide? }`, with `note` a MIDI number.
 - **`Sequencer`** (Class)
-  Looping tracker playing synthesizer patterns:
-  - `constructor(bpm?: number)`
-  - `addTrack(channelIndex: number, instrument: SynthOptions): void`
+  Plays patterns on synth tracks:
+  - `constructor(bpm = 120)`; `loop` (default `true`), `bpm`, `playing`, `currentBeat`
   - `addPattern(pattern: Pattern): void`
-  - `playPattern(channelIndex: number, patternName: string, barIndex: number): void`
-  - `start(loop?: boolean): void`
-  - `stop(): void`
-  - `update(dt: number): void`
+  - `addTrack({ pattern, wave?, volume?, pan?, pitchOffset? }): void`
+  - `play(): void` / `stop(): void`
+  - `onBeat`, `onBar`, `onFinish` callbacks
+  - `update(dt)`: optional. Once `play()` is called the engine advances it every step; a game that calls `update(dt)` itself isn't advanced twice.
+- **`updateSequencers(dt: number): void`**
+  Advances every playing sequencer. The engine calls it; use it only without `engineStart`.
+
+### Ready-made Music
+
+Defined in [musicPresets.ts](src/plugins/musicPresets.ts)
+
+Accessible via the `music.*` namespace. Each song returns a `Sequencer` that isn't playing yet; pass `{ volume, bpm }` to change it:
+
+```js
+const bgm = music.adventure();
+bgm.play();               // loops until bgm.stop()
+music.victory().play();   // a jingle plays once and stops
+```
+
+- Loops (16 beats): `music.adventure()` (bright, C major), `music.dungeon()` (slow, A minor), `music.battle()` (fast, E minor), `music.menu()` (calm, F major).
+- Jingles that play once: `music.victory()`, `music.gameOver()`, `music.levelUp()`.
+- Write your own:
+  - **`music.melody(text, { step?, velocity?, length?, slide? }): TimedNote[]`** turns `"E4 G4 C5-2 . G4"` into notes: one step per word (default half a beat), `.` rests, `C5-2` holds for two steps.
+  - **`music.song({ bpm, tracks, loop?, beats?, volume? }): Sequencer`** plays tracks of `{ notes, wave?, volume?, pan? }` together.
+  - **`music.note(name): number`** gives the MIDI number of `"C4"`, `"F#3"` or `"Bb2"`.
 
 ### Audio Presets
 
