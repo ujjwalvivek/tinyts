@@ -1,5 +1,6 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
+import { notifyGpuRestored } from "./gpuEvents";
 import { Color } from "./color";
 import { ensureDefaultFontFace } from "./font";
 import { layoutText, type VersionedCanvas } from "./glyphAtlas";
@@ -438,6 +439,7 @@ export class WebGL2Renderer implements Renderer {
             fb.fbo = made.fbo;
         }
         console.warn("[tinyts] WebGL2 context restored");
+        notifyGpuRestored();
     };
 
     /** Create the programs, buffers and default state. Runs again after a lost context is restored. */

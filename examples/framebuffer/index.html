@@ -177,7 +177,14 @@
                     );
                     camera.end();
 
-                    if (!window._fb) window._fb = createFrameBuffer(W, H);
+                    // Redrawn every frame, so a lost GPU needs nothing. Only if drawing
+                    // moved to another renderer is the framebuffer made again.
+                    if (!window._fb) {
+                        window._fb = createFrameBuffer(W, H);
+                        onGpuRestored(({ rendererChanged }) => {
+                            if (rendererChanged) window._fb = null;
+                        });
+                    }
                     bindFrameBuffer(window._fb);
                     clear("#11111b");
                     camera.apply();

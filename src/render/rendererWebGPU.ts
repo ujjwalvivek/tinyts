@@ -1,5 +1,6 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
+import { notifyGpuRestored } from "./gpuEvents";
 import { Color } from "./color";
 import { ensureDefaultFontFace } from "./font";
 import { layoutText, type VersionedCanvas } from "./glyphAtlas";
@@ -628,8 +629,13 @@ export class WebGPURenderer implements Renderer {
         this.device = null;
         // If a new device can't be had, init() hands over to the next renderer.
         void this.init().then(() => {
-            if (!this.ready) return;
-            for (const fb of frameBuffers) this.attachFrameBuffer(fb);
+            if (this.ready) {
+                for (const fb of frameBuffers) this.attachFrameBuffer(fb);
+                notifyGpuRestored();
+            } else if (this.fallback) {
+                // Drawing goes on with the next renderer, which doesn't know the old framebuffers.
+                notifyGpuRestored(true);
+            }
         });
     }
 
