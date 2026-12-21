@@ -571,4 +571,6 @@ const torch = ps.addEmitter(fx.fire({ pos: vec2(40, 200) })); // torch.stop() to
 - Bursts that end on their own: `fx.explosion`, `fx.sparkBurst`, `fx.confetti`, `fx.dust`, `fx.magicSparkle`, `fx.pickup`.
 - Continuous until `stop()`: `fx.fire`, `fx.smoke`, `fx.trail`, `fx.bubble`, `fx.portal`, `fx.rain`, `fx.snow` (rain and snow fill `area`, 480 wide by default).
 
+The engine moves particles every step and draws them at the end of the frame, so nothing more is needed. Call `renderParticles()` yourself to draw them somewhere else, such as inside your camera or under your HUD, and the engine then skips its own draw. Calling `updateParticles(dt)` yourself is still fine: they're never moved twice in one step.
+
 Emitter options worth knowing: `shape: 'glow'` draws a soft light (pair with `additive: true` for fire and magic), `shape: 'streak'` draws a line along the velocity, and `area: vec2(w, h)` spawns anywhere in a box around `pos`. Particles look the same on Canvas2D, WebGL2 and WebGPU.

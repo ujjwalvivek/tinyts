@@ -276,7 +276,7 @@ The breakout example uses different synth patches for:
 
 ## 7. Particles & Juice
 
-TinyTS includes a particle system accessible via `emitParticles()` / `updateParticles()` / `renderParticles()`.
+TinyTS includes a particle system accessible via `emitParticles()` / `updateParticles()` / `renderParticles()`. The engine updates and draws particles on its own; this tutorial calls `updateParticles(dt)` and `renderParticles()` itself to control where they're drawn (inside the camera, under the HUD), which is optional.
 
 ### Impact Sparkles
 
