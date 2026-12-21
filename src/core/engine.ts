@@ -225,8 +225,12 @@ export class Engine {
         this.accumulator += frameDt;
         let steps = 0;
 
+        const particles = this.particleSystem;
         while (this.accumulator >= fixedDt && steps < maxSteps) {
+            particles.updatedThisStep = false;
             this.config.update?.(fixedDt);
+            // Particles move on their own unless the game updated them itself.
+            if (!particles.updatedThisStep) particles.update(fixedDt);
             this.accumulator -= fixedDt;
             steps++;
             this.frameCount++;
@@ -244,10 +248,14 @@ export class Engine {
         updateGlobals(this);
 
         beginFrame();
+        particles.renderedThisFrame = false;
         this.config.render?.(this.alpha);
         for (const plugin of this.plugins) {
             plugin.render?.(this, this.alpha);
         }
+        // Draw particles last if the game didn't place them itself
+        // (call renderParticles() inside your camera or under your HUD for that).
+        if (!particles.renderedThisFrame && particles.pool.length) particles.render();
         endFrame();
 
         if (steps > 0) {
