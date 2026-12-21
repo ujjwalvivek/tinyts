@@ -83,6 +83,8 @@ export {
     setBlendMode,
     createRenderer,
 } from "./render/renderer2d";
+export { onGpuRestored } from "./render/gpuEvents";
+export type { GpuRestoredInfo } from "./render/gpuEvents";
 export { SpriteAnimation } from "./render/spriteAnimation";
 export type { SpriteAnimationConfig } from "./render/spriteAnimation";
 export type { FrameBuffer, RendererStats, Renderer, RendererBackend, SpriteOptions, TextOptions, BlendMode } from "./render/types";
