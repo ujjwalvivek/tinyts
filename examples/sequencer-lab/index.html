@@ -108,6 +108,15 @@
                 text-transform: uppercase;
                 letter-spacing: 0.5px;
             }
+            #song {
+                font: inherit;
+                font-size: 7px;
+                background: #11111b;
+                color: #cdd6f4;
+                border: 1px solid #45475a;
+                padding: 4px 6px;
+                border-radius: 0;
+            }
             .ctrl-group input[type="range"] {
                 width: 80px;
                 height: 6px;
@@ -353,12 +362,25 @@
                 <span id="position">01:01:01</span>
                 <span id="section-tag">intro</span>
                 <div class="ctrl-group">
+                    <label>SONG</label>
+                    <select id="song">
+                        <option value="demo">Lab demo (32 bars)</option>
+                        <option value="adventure">Adventure (loop)</option>
+                        <option value="dungeon">Dungeon (loop)</option>
+                        <option value="battle">Battle (loop)</option>
+                        <option value="menu">Menu (loop)</option>
+                        <option value="victory">Victory (jingle)</option>
+                        <option value="gameOver">Game over (jingle)</option>
+                        <option value="levelUp">Level up (jingle)</option>
+                    </select>
+                </div>
+                <div class="ctrl-group">
                     <label>BPM</label>
                     <input
                         type="range"
                         id="bpm"
                         min="60"
-                        max="140"
+                        max="180"
                         value="95"
                         step="1"
                     />
@@ -401,7 +423,7 @@
                 ];
                 const midiName = (n) => NOTE[n % 12] + Math.floor(n / 12 - 1);
 
-                const BAR = 32;
+                let BAR = 32;
 
                 const BASS = [];
                 const bassHarmony = [
@@ -792,7 +814,7 @@
                     }
                 }
 
-                const TRACK_DEFS = [
+                let TRACK_DEFS = [
                     {
                         id: "pad",
                         name: "Pad",
@@ -841,6 +863,8 @@
                     },
                 ];
 
+                const DEMO_TRACKS = TRACK_DEFS;
+                let songKey = "demo";
                 let seq = null;
                 const SECTION_NAMES = [
                     "intro",
@@ -910,6 +934,7 @@
                     const sorted = [...usedNotes].sort((a, b) => b - a);
 
                     const totalCols = BAR * 4;
+                    grid.style.gridTemplateColumns = "44px repeat(" + totalCols + ", 10px)";
 
                     const cellMap = {};
                     for (const td of TRACK_DEFS) {
@@ -952,7 +977,8 @@
                                     break;
                                 }
                             }
-                            if (c % 4 === 0) cell.classList.add("beat");
+                            // Beat columns are shaded, but a note on the beat keeps its colour.
+                            if (c % 4 === 0 && !cell.dataset.track) cell.classList.add("beat");
                             grid.appendChild(cell);
                         }
                     }
@@ -988,7 +1014,7 @@
                         String(s).padStart(2, "0");
                     const sectionIdx = Math.min(Math.floor((bar - 1) / 8), 4);
                     $("section-tag").textContent =
-                        SECTION_NAMES[sectionIdx] || "";
+                        songKey === "demo" ? SECTION_NAMES[sectionIdx] || "" : songKey;
                 }
 
                 function highlightPlayhead(beat) {
@@ -1005,6 +1031,7 @@
                     const v = parseInt($("bpm").value);
                     $("bpm-val").textContent = v;
                     if (seq) seq.bpm = v;
+                    $("code-box").textContent = generateCode();
                 });
 
                 $("play-btn").addEventListener("click", () => {
@@ -1049,6 +1076,13 @@
                 );
 
                 function generateCode() {
+                    if (songKey !== "demo") {
+                        const jingle = !seq.loop;
+                        const bpmArg = seq.bpm !== tinyts.music[songKey]().bpm ? "{ bpm: " + seq.bpm + " }" : "";
+                        return jingle
+                            ? "// Plays once, then stops by itself.\nmusic." + songKey + "(" + bpmArg + ").play();"
+                            : "// Loops until you call song.stop().\nconst song = music." + songKey + "(" + bpmArg + ");\nsong.play();";
+                    }
                     const lines = [];
                     for (const td of TRACK_DEFS) {
                         lines.push(
@@ -1104,10 +1138,60 @@
                         s += " });";
                         lines.push(s);
                     }
-                    lines.push("seq.play();");
-                    lines.push("// In game loop: seq.update(dt);");
+                    lines.push("seq.play(); // the engine plays it from here");
                     return lines.join("\n");
                 }
+
+                // Turn a ready-made song into the lab's track list, so the grid shows it.
+                function tracksFromSequencer(s) {
+                    let lead = false;
+                    return s.tracks.map((t, i) => {
+                        const pat = s.patterns.get(t.pattern);
+                        const avg = pat.notes.reduce((a, n) => a + n.note, 0) / Math.max(1, pat.notes.length);
+                        let name, color;
+                        if (t.wave === "noise") (name = "Drums"), (color = "perc");
+                        else if (pat.notes.every((n) => n.slide)) (name = "Kick"), (color = "perc");
+                        else if (avg < 52) (name = "Bass"), (color = "bass");
+                        else if (!lead) (lead = true), (name = "Lead"), (color = "lead");
+                        else (name = "Harmony"), (color = "arp");
+                        return { id: "t" + i, name, wave: t.wave, volume: t.volume, notes: pat.notes, bars: Math.ceil(pat.totalBeats / 4), color };
+                    });
+                }
+
+                function loadSong(key) {
+                    if (seq) seq.stop();
+                    $("stop-btn").click();
+                    songKey = key;
+                    if (key === "demo") {
+                        TRACK_DEFS = DEMO_TRACKS;
+                        BAR = 32;
+                        buildSequencer(95);
+                    } else {
+                        seq = tinyts.music[key]();
+                        TRACK_DEFS = tracksFromSequencer(seq);
+                        // The grid draws BAR * 4 sixteenth columns, so BAR counts beats here.
+                        BAR = Math.ceil(seq.totalBeats);
+                        seq.onBeat = (beat) => {
+                            updatePosition(beat);
+                            updateNowPlaying(beat);
+                            highlightPlayhead(beat);
+                        };
+                    }
+                    $("bpm").value = seq.bpm;
+                    $("bpm-val").textContent = seq.bpm;
+                    if (key !== "demo") {
+                        const bars = seq.totalBeats / 4;
+                        $("grid-info").textContent = (Number.isInteger(bars) ? bars : bars.toFixed(1)) + " bars, " + BAR * 4 + " sixteenths";
+                    } else $("grid-info").textContent = "32 bars, 128 sixteenths";
+                    $("section-tag").textContent = key === "demo" ? "intro" : key;
+                    renderTracks();
+                    renderGrid();
+                    $("code-box").textContent = generateCode();
+                }
+                $("song").addEventListener("change", () => {
+                    loadSong($("song").value);
+                    seq.play();
+                });
 
                 buildSequencer(95);
                 renderTracks();

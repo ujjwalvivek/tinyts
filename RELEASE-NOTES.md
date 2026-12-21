@@ -8,6 +8,7 @@
 - Input: presses count once per frame, a second gamepad no longer flickers, and releasing the mouse outside the canvas no longer sticks.
 - `engineStop()` frees GPU resources; colours accept `rgb()`, `hsl()` and CSS names; the voice limit counts stopped voices correctly; the font no longer requests missing files.
 - `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
+- Ready-made music: `music.adventure()`, `dungeon()`, `battle()` and `menu()` loops and `victory()`, `gameOver()` and `levelUp()` jingles, plus `music.melody()` and `music.song()` to write your own. Sequencers play on their own once started, and the Sequencer Lab has a song picker.
 - CI runs on pull requests and builds the game.
 - Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
 - Particles move and draw on their own: `updateParticles()` and `renderParticles()` are now optional. Calling `renderParticles()` still places them where you want, such as inside the camera.
