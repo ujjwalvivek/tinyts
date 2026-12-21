@@ -13,7 +13,10 @@ export interface CanvasOptions {
   scaleMode?: ScaleMode;
   /** Enable nearest-neighbor pixelated rendering. */
   pixelated?: boolean;
-  /** Parent element to append the created canvas to. */
+  /**
+   * Element to put the canvas in and size it against. Without one, the
+   * canvas goes in `document.body` and sizes against the window.
+   */
   parent?: HTMLElement;
 }
 
@@ -53,8 +56,14 @@ export class CanvasManager {
   /** CSS vertical offset in pixels. */
   offsetY: number = 0;
 
+  /** Element the canvas sizes against, or null for the window. */
+  readonly container: HTMLElement | null;
+
   private resizeFn: () => void;
   private resizeListeners = new Set<CanvasResizeListener>();
+  private resizeObserver: ResizeObserver | null = null;
+  /** True when the container had no height and we gave it a min-height. */
+  private autoHeight = false;
 
   constructor(options: CanvasOptions) {
     this.canvas = options.canvas ?? document.createElement('canvas');
@@ -62,18 +71,61 @@ export class CanvasManager {
     this.logicalWidth = options.size.width;
     this.logicalHeight = options.size.height;
 
-    if (this.ownsCanvas) {
+    this.container = options.parent ?? null;
+
+    if (this.ownsCanvas || (this.container && this.canvas.parentElement !== this.container)) {
       this.canvas.style.display = 'block';
-      const parent = options.parent ?? document.body;
-      parent.appendChild(this.canvas);
+      (this.container ?? document.body).appendChild(this.canvas);
+    }
+
+    if (this.container && typeof getComputedStyle === 'function' &&
+        getComputedStyle(this.container).position === 'static') {
+      // The canvas, overlay and touch controls are placed absolutely inside it.
+      this.container.style.position = 'relative';
     }
 
     const pixelated = options.pixelated ?? true;
     const scaleMode = options.scaleMode ?? 'integer-or-fit';
 
     this.resizeFn = () => this.handleResize(pixelated, scaleMode);
+    // Window resize still matters in container mode: it catches DPR changes.
     window.addEventListener('resize', this.resizeFn);
+    if (this.container && typeof ResizeObserver === 'function') {
+      this.resizeObserver = new ResizeObserver(this.resizeFn);
+      this.resizeObserver.observe(this.container);
+    }
     this.handleResize(pixelated, scaleMode);
+  }
+
+  /**
+   * Space to fit the canvas in: the window, or the container's content box.
+   * `left`/`top` are where that space starts, in the canvas's positioning box.
+   */
+  private measure(): { width: number; height: number; left: number; top: number } {
+    const el = this.container;
+    if (!el) {
+      return { width: window.innerWidth, height: window.innerHeight, left: 0, top: 0 };
+    }
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+    const px = (v: string | undefined) => parseFloat(v ?? '') || 0;
+    const padL = px(cs?.paddingLeft);
+    const padT = px(cs?.paddingTop);
+    const padX = padL + px(cs?.paddingRight);
+    const padY = padT + px(cs?.paddingBottom);
+    const width = Math.max(0, el.clientWidth - padX);
+    let height = Math.max(0, el.clientHeight - padY);
+
+    if (width > 0 && (this.autoHeight || height === 0)) {
+      // A container with no height of its own (the usual <div id="app">):
+      // fit to its width and give it a min-height so it holds the canvas.
+      height = (width * this.logicalHeight) / this.logicalWidth;
+      const extra = cs?.boxSizing === 'border-box'
+        ? padY + px(cs?.borderTopWidth) + px(cs?.borderBottomWidth)
+        : 0;
+      el.style.minHeight = `${Math.ceil(height + extra)}px`;
+      this.autoHeight = true;
+    }
+    return { width, height, left: padL, top: padT };
   }
 
   /**
@@ -90,12 +142,16 @@ export class CanvasManager {
   }
 
   private handleResize(pixelated: boolean, mode: ScaleMode): void {
-    const windowW = window.innerWidth;
-    const windowH = window.innerHeight;
+    const space = this.measure();
+    if (space.width <= 0 || space.height <= 0) {
+      // Hidden or detached container: use the logical size until it has room.
+      space.width = this.logicalWidth;
+      space.height = this.logicalHeight;
+    }
 
     const scale = computeScale(
-      windowW,
-      windowH,
+      space.width,
+      space.height,
       this.logicalWidth,
       this.logicalHeight,
       mode,
@@ -103,8 +159,8 @@ export class CanvasManager {
 
     this.scaleX = scale.scaleX;
     this.scaleY = scale.scaleY;
-    this.offsetX = scale.offsetX;
-    this.offsetY = scale.offsetY;
+    this.offsetX = space.left + scale.offsetX;
+    this.offsetY = space.top + scale.offsetY;
     this.displayWidth = this.logicalWidth * this.scaleX;
     this.displayHeight = this.logicalHeight * this.scaleY;
     this.dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -155,6 +211,8 @@ export class CanvasManager {
    */
   destroy(removeOwnedCanvas: boolean = false): void {
     window.removeEventListener('resize', this.resizeFn);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.resizeListeners.clear();
     if (removeOwnedCanvas && this.ownsCanvas) {
       this.canvas.remove();
