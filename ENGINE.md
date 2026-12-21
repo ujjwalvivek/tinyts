@@ -51,7 +51,7 @@ WebGL2 draws everything as quads in one big vertex buffer.
 - **Transforms on the CPU:** a rotated, scaled or flipped sprite is turned into four corner positions before it goes into the batch, so rotation never forces a draw call.
 - **Shapes in the fragment shader:** rectangles, circles and their outlines are signed-distance shapes chosen by a `uShape` uniform, antialiased by about one screen pixel.
 - **Flushes:** the batch is drawn with one `drawElements` call when it is full, or when something that is a uniform changes: the texture, the shape kind, the camera, the blend mode or the render target. `getRendererStats()` counts these as `textureSwitches` and `shapeSwitches`.
-- **Blending:** colours are passed straight (not premultiplied); the fragment shader premultiplies before writing, and the blend is `ONE, ONE_MINUS_SRC_ALPHA`.
+- **Blending:** colours are passed straight (not premultiplied); the fragment shader premultiplies before writing, and the blend is `ONE, ONE_MINUS_SRC_ALPHA`. `setBlendMode('add')` flushes and switches to `ONE, ONE`, so what's drawn brightens what's underneath. WebGPU keeps a second pipeline for the same thing, and Canvas2D uses `lighter`. Every frame starts back at `'normal'`.
 - **Textures:** each image or canvas becomes its own GL texture, cached per object. A canvas that carries a `tinytsVersion` number is uploaded again when the number changes.
 
 The fewest draw calls come from drawing all of one shape kind and one texture together.
@@ -124,7 +124,24 @@ Entities are numbers; components are class instances stored per component type.
 - **Views:** `view(A, B)` or `view({ with, without })` returns the matching entities. The first call builds the result and caches it under a key made from the component types. After that, adding or removing a component updates only the cached views that include it, and a view rebuilds its array only when it was marked dirty.
 - **Pooling:** `obtain()` reuses component objects from a pool per type, calling their `init()` (or else `reset()`) with the new arguments.
 
-## 11. Measured figures
+## 11. Particles
+
+One `ParticleSystem` per engine, reached with `getActiveEngine().particleSystem` or the `emitParticles` / `updateParticles` / `renderParticles` helpers.
+
+- **Pool:** every particle lives in one shared array. Dead particles go on a free list, so spawning reuses a slot instead of allocating, and nothing is created per frame once the pool has grown.
+- **Emitters:** `addEmitter(config)` returns an emitter that bursts `count` particles, or emits `rate` per second until `.stop()`. `area` spreads the spawn point over a box (rain, snow), and `prewarm` runs it ahead so a continuous effect starts full.
+- **Shapes:** `rect`, `circle`, `streak` (a line along the velocity, for sparks and rain), `glow` (a soft round light) and sprites. On Canvas2D a glow is a radial gradient; on WebGL2 and WebGPU it's one small white gradient texture, tinted per particle, so all three renderers look the same.
+- **Additive:** emitters with `additive: true` are drawn with `setBlendMode('add')`, switched only when the next particle needs a different mode.
+- **Presets:** `fx.explosion()`, `fx.fire()`, `fx.sparkBurst()`, `fx.pickup()` and the rest each return a config to tweak and pass to `addEmitter`. The Effect Maker example layers several into one effect.
+
+## 12. Tilemaps and level generators
+
+- **Building a map:** `tilemapFromString` reads an ASCII level with a legend, `tilemapFromGrid` takes a number grid (the generators' output), and `createTilemap` starts an empty one. Every tile is a `TileDef`: `solid`, `color`, `image`, `spawn`.
+- **Drawing:** `render(offsetX, offsetY, camera)` draws only the tiles the camera can see, plus a one-tile border for shake. Tiles are grouped by image first, so GPU renderers switch textures once per image instead of once per tile. An `image` array gives variants, picked by a hash of the cell so the same tile always shows the same variant.
+- **Collision:** `moveTilemap(body, vel, map, dt)` moves a box through the solid tiles axis by axis and returns the new position and which sides it hit. The map stays plain data.
+- **Generators:** `generateCaves`, `generateDungeon` and `generatePlatformer` each take a seed and return the grid plus `start`, `exit` and free `spots` for items. They draw all their randomness from `createRng(seed)` (mulberry32), so the same seed always makes the same level, on any machine.
+
+## 13. Measured figures
 
 ### Bundle size
 
@@ -132,10 +149,10 @@ Minified and gzipped with esbuild (level 9), exporting the whole API from each e
 
 | Build                      | Minified | Gzipped |
 | -------------------------- | -------- | ------- |
-| Default (all renderers)    | 146 KB   | 44.0 KB |
-| `core` (Canvas2D only)     | 91 KB    | 30.1 KB |
-| `core` + WebGL2            | 118 KB   | 37.4 KB |
-| `core` + WebGPU            | 121 KB   | 38.7 KB |
+| Default (all renderers)    | 154 KB   | 46.6 KB |
+| `core` (Canvas2D only)     | 98 KB    | 32.6 KB |
+| `core` + WebGL2            | 125 KB   | 40.0 KB |
+| `core` + WebGPU            | 128 KB   | 41.3 KB |
 
 ### Draw calls per frame
 

@@ -17,6 +17,7 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
   - [Renderer 2D](#renderer-2d)
   - [Color](#color)
   - [Camera](#camera)
+  - [Sprite Animation](#sprite-animation)
   - [Procedural Textures](#procedural-textures)
 - [Audio Module](#audio-module)
   - [Audio Manager & Synth](#audio-manager--synth)
@@ -369,6 +370,25 @@ Defined in [camera.ts](src/render/camera.ts)
   - `end(): void` - Restores default screen space coordinates.
   - `worldToScreen(worldPos: Vec2): Vec2` - Converts world to screen coordinates.
   - `screenToWorld(screenPos: Vec2): Vec2` - Converts screen to world coordinates.
+
+### Sprite Animation
+
+Defined in [spriteAnimation.ts](src/render/spriteAnimation.ts)
+
+- **`new SpriteAnimation(config: SpriteAnimationConfig)`**
+  Plays frames from a sprite sheet. `config` is `{ frameWidth, frameHeight, frames, speed, loop? }`: `frames` are cell numbers counted left to right, top to bottom from 0, `speed` is frames per second, and `loop` defaults to `true`.
+- **`anim.update(dt: number): void`**
+  Advances the animation; a long frame skips ahead several cells.
+- **`anim.getSpriteOptions(sheetWidth: number): SpriteOptions`**
+  The source rectangle of the current cell, to pass to `drawSprite(sheet, pos, size, options)`.
+- **`anim.getFrame(): number`** / **`anim.reset(): void`**
+  The current cell number, and back to the first frame.
+
+```js
+const walk = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: [1, 0, 2, 0], speed: 8 });
+// update(dt):  walk.update(dt);
+// render():    drawSprite(sheet, pos, vec2(32, 32), walk.getSpriteOptions(sheet.width));
+```
 
 ### Procedural Textures
 
