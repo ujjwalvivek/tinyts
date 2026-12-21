@@ -339,3 +339,38 @@ test('tilemap draws tile images, colours where there is no image, and culls to a
 
   mod.engineStop();
 });
+
+test('particles move and draw on their own when the game never calls updateParticles or renderParticles', async () => {
+  const { dom, mod } = await setupEngine({ update() {}, render() {} });
+  const sys = mod.getActiveEngine().particleSystem;
+  sys.addEmitter({ count: 10, speed: [100, 100], angle: 0, spread: 0, life: [5, 5], pos: mod.vec2(100, 100), shape: 'rect' });
+  const p = sys.pool.find((q) => q.active);
+  const x0 = p.x;
+  dom.runFrame(1);
+  dom.runFrame(1 + 1000 / 60 * 3);
+  assert.ok(p.x > x0 + 3, `moved from ${x0} to ${p.x}`);
+  const rects = dom.canvases[0].context.calls.filter((c) => c[0] === 'fillRect');
+  assert.ok(rects.length >= 10, `drew ${rects.length} rects`);
+  mod.engineStop();
+});
+
+test('particles are not updated or drawn twice when the game handles them itself', async () => {
+  let draws = 0;
+  const { dom, mod } = await setupEngine({
+    update(dt) { mod.updateParticles(dt); },
+    render() { mod.renderParticles(); draws++; },
+  });
+  const sys = mod.getActiveEngine().particleSystem;
+  sys.addEmitter({ count: 1, speed: [60, 60], angle: 0, spread: 0, life: [5, 5], pos: mod.vec2(0, 0), shape: 'rect' });
+  const p = sys.pool.find((q) => q.active);
+  dom.runFrame(1);
+  const before = p.x;
+  dom.runFrame(1 + 1000 / 60);
+  // One fixed step at 60 px/s moves about 1 px, not 2.
+  assert.ok(Math.abs(p.x - before - 1) < 0.3, `moved ${p.x - before}`);
+  const ctx = dom.canvases[0].context;
+  ctx.calls.length = 0;
+  dom.runFrame(1 + 2000 / 60);
+  assert.equal(ctx.calls.filter((c) => c[0] === 'fillRect').length, 1);
+  mod.engineStop();
+});

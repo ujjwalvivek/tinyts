@@ -781,10 +781,22 @@ export function midiToFreq(note: number): number {
     return 440 * Math.pow(2, (note - 69) / 12);
 }
 
+/** Sequencers that are playing; the engine advances them every fixed step. */
+const playingSequencers = new Set<Sequencer>();
+
+/**
+ * Advance every playing sequencer by `dt`, except ones the game already
+ * updated itself this step. The engine calls this after each `update(dt)`.
+ */
+export function updateSequencers(dt: number): void {
+    for (const seq of playingSequencers) seq._engineStep(dt);
+}
+
 /**
  * Pattern-based music sequencer.
  *
- * Uses the synth engine internally - call `update(dt)` each frame.
+ * Uses the synth engine internally. Once `play()` is called the engine
+ * advances it every step; calling `update(dt)` yourself still works.
  *
  * @example
  * ```ts
@@ -856,6 +868,7 @@ export class Sequencer {
     /** Start playback from the beginning. */
     play(): void {
         this.playing = true;
+        playingSequencers.add(this);
         this.currentBeat = 0;
         this.currentBar = 0;
         this._lastBeatInt = -1;
@@ -870,6 +883,7 @@ export class Sequencer {
     /** Stop playback and silence all active notes. */
     stop(): void {
         this.playing = false;
+        playingSequencers.delete(this);
         this.currentBeat = 0;
         this.currentBar = 0;
         this._lastBeatInt = -1;
@@ -886,6 +900,20 @@ export class Sequencer {
      * Call this every frame from your game loop.
      */
     update(dt: number): void {
+        this._updatedThisStep = true;
+        this._advance(dt);
+    }
+
+    /** True when the game called `update()` itself since the engine last stepped. */
+    private _updatedThisStep = false;
+
+    /** @internal Called by the engine each fixed step. */
+    _engineStep(dt: number): void {
+        if (this._updatedThisStep) this._updatedThisStep = false;
+        else this._advance(dt);
+    }
+
+    private _advance(dt: number): void {
         if (!this.playing) return;
 
         const prevBeat = this.currentBeat;
@@ -902,6 +930,7 @@ export class Sequencer {
                 wrapped = true;
             } else {
                 this.playing = false;
+                playingSequencers.delete(this);
                 this.onFinish?.();
                 return;
             }
