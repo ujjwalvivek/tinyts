@@ -12,6 +12,7 @@ import type {
     SpriteOptions,
     TextOptions,
     PostProcessingConfig,
+    BlendMode,
 } from "./types";
 import { Canvas2DRenderer } from "./rendererCanvas2d";
 
@@ -345,6 +346,9 @@ export class WebGPURenderer implements Renderer {
     private frameBuffers = new Map<FrameBuffer, WebGPUFrameBuffer>();
     private boundFrameBuffer: WebGPUFrameBuffer | null = null;
     private fallback: Renderer | null = null;
+    private blendMode: BlendMode = "normal";
+    private pipelineAdd: GPUAny = null;
+    private bindGroupAdd: GPUAny = null;
 
     // GPU objects
     private device: GPUAny = null;
@@ -559,36 +563,32 @@ export class WebGPURenderer implements Renderer {
 
         // Pipeline
         const shader = this.device.createShaderModule({ code: SHADER });
-        this.pipeline = this.device.createRenderPipeline({
-            layout: "auto",
-            vertex: {
-                module: shader,
-                entryPoint: "vs",
-                // No vertex buffers, everything comes from the storage buffer
-            },
-            fragment: {
-                module: shader,
-                entryPoint: "fs",
-                targets: [
-                    {
-                        format: this.format,
-                        blend: {
-                            color: {
-                                srcFactor: "one",
-                                dstFactor: "one-minus-src-alpha",
-                                operation: "add",
-                            },
-                            alpha: {
-                                srcFactor: "one",
-                                dstFactor: "one-minus-src-alpha",
-                                operation: "add",
+        // Colours leave the shader premultiplied: "one" on the destination adds rgb * a.
+        const makePipeline = (dst: string) =>
+            this.device.createRenderPipeline({
+                layout: "auto",
+                vertex: {
+                    module: shader,
+                    entryPoint: "vs",
+                    // No vertex buffers, everything comes from the storage buffer
+                },
+                fragment: {
+                    module: shader,
+                    entryPoint: "fs",
+                    targets: [
+                        {
+                            format: this.format,
+                            blend: {
+                                color: { srcFactor: "one", dstFactor: dst, operation: "add" },
+                                alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
                             },
                         },
-                    },
-                ],
-            },
-            primitive: { topology: "triangle-list" },
-        });
+                    ],
+                },
+                primitive: { topology: "triangle-list" },
+            });
+        this.pipeline = makePipeline("one-minus-src-alpha");
+        this.pipelineAdd = makePipeline("one");
 
         this.brightPipeline = this.createFullscreenPipeline(BRIGHT_SHADER);
         this.blurPipeline = this.createFullscreenPipeline(BLUR_SHADER);
@@ -597,6 +597,7 @@ export class WebGPURenderer implements Renderer {
 
         // Bind group
         this.bindGroup = this.createBindGroup();
+        this.bindGroupAdd = this.createBindGroup(this.pipelineAdd);
 
         this.ready = true;
     }
@@ -636,6 +637,7 @@ export class WebGPURenderer implements Renderer {
 
         this.resetStats();
         this.frameIndex++;
+        this.blendMode = "normal";
         this.instanceCount = 0;
 
         const state = getCanvasState();
@@ -679,6 +681,28 @@ export class WebGPURenderer implements Renderer {
             this.commandEncoder = null;
         }
         this.frameTextureView = null;
+    }
+
+    /** Set how following draws blend; draws so far are submitted first. */
+    setBlendMode(mode: BlendMode): void {
+        if (this.fallback) {
+            this.fallback.setBlendMode(mode);
+            return;
+        }
+        if (mode === this.blendMode) return;
+        if (this.ready) {
+            // The instance buffer is reused per flush, so submit before switching.
+            this.flush();
+            if (this.pass) {
+                this.pass.end();
+                this.pass = null;
+            }
+            if (this.commandEncoder) {
+                this.device.queue.submit([this.commandEncoder.finish()]);
+                this.commandEncoder = null;
+            }
+        }
+        this.blendMode = mode;
     }
 
     clear(color: string | Color): void {
@@ -1207,9 +1231,10 @@ export class WebGPURenderer implements Renderer {
         this.uniformData[1] = this.viewHeight;
         this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
 
-        this.pass.setPipeline(this.pipeline);
+        const add = this.blendMode === "add";
+        this.pass.setPipeline(add ? this.pipelineAdd : this.pipeline);
         this.pass.setIndexBuffer(this.indexBuffer, "uint16");
-        this.pass.setBindGroup(0, this.bindGroup);
+        this.pass.setBindGroup(0, add ? this.bindGroupAdd : this.bindGroup);
         this.pass.drawIndexed(6, this.instanceCount);
 
         this.stats.drawCalls++;
@@ -1321,7 +1346,7 @@ export class WebGPURenderer implements Renderer {
         }
         this.context?.unconfigure?.();
         this.device?.destroy?.();
-        this.atlasTexture = this.atlasView = this.bindGroup = null;
+        this.atlasTexture = this.atlasView = this.bindGroup = this.bindGroupAdd = null;
         this.indexBuffer = this.uniformBuffer = this.instanceBuffer = null;
         this.brightUniformBuffer = this.blurUniformBuffer = null;
         this.compositeUniformBuffer = null;
@@ -1535,13 +1560,14 @@ export class WebGPURenderer implements Renderer {
             usage: GPU_BUFFER_USAGE.STORAGE | GPU_BUFFER_USAGE.COPY_DST,
         });
         this.bindGroup = this.createBindGroup();
+        this.bindGroupAdd = this.createBindGroup(this.pipelineAdd);
     }
 
     // Bind group
 
-    private createBindGroup(): GPUAny {
+    private createBindGroup(pipeline: GPUAny = this.pipeline): GPUAny {
         return this.device.createBindGroup({
-            layout: this.pipeline.getBindGroupLayout(0),
+            layout: pipeline.getBindGroupLayout(0),
             entries: [
                 { binding: 0, resource: { buffer: this.uniformBuffer } },
                 { binding: 1, resource: { buffer: this.instanceBuffer } },
