@@ -3,7 +3,7 @@ export type { ScaleMode };
 import { InputManager } from "./input";
 import { createRenderer, beginFrame, endFrame } from "../render/renderer2d";
 import type { Renderer } from "../render/types";
-import type { PostProcessingConfig } from "../render/types";
+import type { PostProcessingConfig, RendererBackend } from "../render/types";
 import { consumeGlobalTweenManager, TweenManager } from "./easing";
 import { processTextInput, stopTextInput } from "./textInput";
 import { consumeGlobalAudioManager, AudioManager } from "../audio/audio";
@@ -42,8 +42,16 @@ export interface EngineConfig {
     canvas?: HTMLCanvasElement;
     /** Use WebGL renderer instead of Canvas2D. */
     webgl?: boolean;
-    /** Try WebGPU renderer before WebGL2/Canvas2D. */
+    /** Default import only, when `renderers` isn't set: `true` tries WebGPU, then WebGL2. */
     webgpu?: boolean;
+    /**
+     * GPU renderers to try, in order; Canvas2D is always the last fallback.
+     * The default import tries `[webgpuRenderer, webgl2Renderer]`; there,
+     * without `renderers`, `webgl: true` tries WebGL2 only and `webgl: false`
+     * uses Canvas2D. With the `@ujjwalvivek/tinyts/core` import, list the ones
+     * the game imports, or leave it out for Canvas2D only.
+     */
+    renderers?: RendererBackend[];
     /** Optional post-processing stack. */
     post?: PostProcessingConfig;
     /** Fixed update rate in Hz (default 60). */
@@ -93,8 +101,8 @@ export class Engine {
     readonly audioManager: AudioManager;
     readonly particleSystem: ParticleSystem;
     readonly tweenManager: TweenManager;
+    /** @deprecated Always null: GPU renderers now draw text themselves. */
     readonly overlayCanvas: HTMLCanvasElement | null = null;
-    private removeResizeListener: (() => void) | null = null;
     private readonly plugins: EnginePlugin[] = [];
 
     /** Register a plugin and immediately call its init hook. */
@@ -145,15 +153,15 @@ export class Engine {
             pixelated: config.pixelated,
         });
 
-        const renderSetup = createRenderer(this.canvasManager.canvas, {
-            webgl: config.webgl ?? config.webgpu ?? false,
-            webgpu: config.webgpu ?? false,
-            canvasManager: this.canvasManager,
+        if (!config.renderers && (config.webgl || config.webgpu)) {
+            console.warn(
+                "[tinyts] webgl/webgpu need a GPU renderer in this build: import webgl2Renderer or webgpuRenderer and pass them as `renderers`. Using Canvas2D.",
+            );
+        }
+        this.renderer = createRenderer(this.canvasManager.canvas, {
+            backends: config.renderers ?? [],
             post: config.post,
         });
-        this.renderer = renderSetup.renderer;
-        this.overlayCanvas = renderSetup.overlayCanvas;
-        this.removeResizeListener = renderSetup.removeResizeListener;
         this.inputManager = new InputManager(this.canvasManager);
 
         const globalAudio = consumeGlobalAudioManager();
@@ -265,8 +273,6 @@ export class Engine {
         this.particleSystem.clear();
         this.tweenManager.clear();
         this.renderer.destroy();
-        this.removeResizeListener?.();
-        this.overlayCanvas?.remove();
         this.canvasManager.destroy(true);
     }
 }
