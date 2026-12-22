@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart, with a handmade town on a seeded island, and a dungeon with keys, locks, an anchor hook and a boss. A boat takes you to a second island, a desert, with a temple of light puzzles, a third, in the snow, with ice to slide on, dark rooms and a lantern that breathes fire, and a last one where the tide comes and goes, with three endings. It plays on a keyboard, a gamepad or a touch screen. It replaces the grapple runner.
+- Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart. It replaces the grapple runner.
+  - Four islands, each with a handmade town on land that comes from a seed: a meadow, a desert, a snowfield, and one where the tide comes and goes.
+  - Four dungeons with keys, locks and a boss. You find an anchor hook, a mirror shield and a lantern along the way.
+  - A boat to sail between the islands, and three endings.
+  - It plays on a keyboard, a gamepad or a touch screen.
 - WebGL2: the first time an image is drawn, the sprite drawn just before it no longer flashes that image for one frame.
 - `pixelated: false` now smooths images that are drawn larger or smaller than they are, on every renderer. Before, it only smoothed the canvas and sprites kept hard pixels.
 

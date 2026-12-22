@@ -38,26 +38,31 @@ There are four islands, and it takes a while to get round them all.
 
 The rooms of the cellar are drawn by hand, and the seed decides which ones you get, how they join up and where the keys are. Somewhere down there is an anchor on a rope. It swings you across water, pulls crates and keys to you, and takes the saucepans off the crabs. You'll want it for Old Bramble.
 
+![Swinging across the water, then fighting Old Bramble](../media/game/dungeon.webp)
+
 **The desert.** With the first lighthouse lit, Finn takes you to sea, over the reef, to a town called Parch. Its light runs on noon, passed from mirror to mirror across the dunes, and somebody has turned the mirrors. Things swim under the sand, and some of the chests aren't there. In the temple you turn statues to steer the light, then find a shield that bends it, which is also how you deal with a scorpion made of glass.
 
+![Bending light with the shield, then fighting the glass scorpion](../media/game/temple.webp)
+
 **The snow.** The desert's light burns off the fog in the north, and there's a town in it called Hush, where everyone whispers because of the avalanches. You carry a burning stick from fire to fire before it goes out, over ponds you can't stop on, past snowmen that only move while your back is turned. Underneath it's dark. You find a lantern that breathes fire, and use it to light torches, melt doors and have a disagreement with a very large bell.
+
+![Lighting torches in the dark, then melting the Frozen Bell](../media/game/halls.webp)
 
 **The Drowned Isle.** The last town is called Ebb, and half of it is only there half the time. The tide comes in and goes out while you play, and the sand it leaves behind is the way to the three bells. The paper in the corner says which way it's going. Below are the Keeper's waterworks, where you turn the wheels and the water goes up and down on your say, and everything you've picked up so far has a job to do. At the bottom is whoever put the lights out. What you do about that is up to you, and there are three ways it can end.
 
 ![Swinging across the waterworks, then meeting Old Low in the dark](../media/game/works.webp)
 
-![Lighting torches in the dark, then melting the Frozen Bell](../media/game/halls.webp)
-
-![Swinging across the water, then fighting Old Bramble](../media/game/dungeon.webp)
-
 | | |
 | --- | --- |
 | ![The title screen](../media/game/title.webp) | ![Old Maren talks as the gate opens](../media/game/talk.webp) |
-| ![The hero cuts a slime](../media/game/fight.webp) | ![The harbour and the old gate](../media/game/harbour.webp) |
-| ![Swinging from post to post over the water](../media/game/swing.webp) | ![A crab loses its saucepan to the hook](../media/game/crabs.webp) |
+| ![The town with its lamps lit](../media/game/town.webp) | ![The hero cuts a slime](../media/game/fight.webp) |
+| ![The harbour and the old gate](../media/game/harbour.webp) | ![Swinging from post to post over the water](../media/game/swing.webp) |
+| ![A crab loses its saucepan to the hook](../media/game/crabs.webp) | ![Pulling a crate onto a plate with the hook](../media/game/crate.webp) |
+| ![Slimes in a locked room of the cellar](../media/game/cellar.webp) | ![The cellar, inked in room by room](../media/game/cellar-map.webp) |
 | ![Old Bramble slams down three roots](../media/game/bramble.webp) | ![The lighthouse, lit again](../media/game/lit.webp) |
+| ![The sea on the map, with the reef in the way](../media/game/sea-map.webp) | ![Hooking a mast to get the boat over the reef](../media/game/reef.webp) |
 | ![The town of Parch, with its light collected on the square](../media/game/parch.webp) | ![Turning a mirror so the light goes on](../media/game/mirror.webp) |
-| ![Hooking a mast to get the boat over the reef](../media/game/reef.webp) | ![Sending the glass scorpion's light back at it](../media/game/scorpion.webp) |
+| ![A room of statues, and a sun that wants the light](../media/game/statues.webp) | ![Sending the glass scorpion's light back at it](../media/game/scorpion.webp) |
 | ![Hush, with the big fire on the square](../media/game/hush.webp) | ![Skating over a pond with a burning stick, snowmen behind](../media/game/pond.webp) |
 | ![Lighting torches with the lantern](../media/game/torches.webp) | ![An ice room: once you slide, only a rock stops you](../media/game/slide.webp) |
 | ![The Frozen Bell tolls, and the shield holds](../media/game/bell.webp) | ![The snow island on the map](../media/game/snow-map.webp) |
