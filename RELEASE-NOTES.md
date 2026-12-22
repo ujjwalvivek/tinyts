@@ -1,5 +1,11 @@
 # TinyTS Release Notes
 
+## v0.3.1
+
+- Types work in projects that use `nodenext` or `node16` module resolution.
+- `Color.fromHex()` returns a new colour each time. Before, `darken()`, `lighten()` or `lerp()` on the result changed that colour everywhere, so colours drifted while a game ran. Breakout, Snake and the camera demo showed it.
+- New README. The quick reference now matches the code, and covers scenes, plugins, the debug overlay and particle bursts. The tutorial and engine guide are corrected too.
+
 ## v0.3.0
 
 - Renderers: the default import now tries WebGPU, then WebGL2, then Canvas2D. `@ujjwalvivek/tinyts/core` ships Canvas2D only, and `@ujjwalvivek/tinyts/webgl2` and `@ujjwalvivek/tinyts/webgpu` add GPU renderers through the new `renderers` option.
