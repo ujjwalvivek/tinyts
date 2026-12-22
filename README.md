@@ -7,9 +7,20 @@
 
 A small 2D game engine for the browser, written in TypeScript. It draws with WebGPU, WebGL2 or Canvas2D, whichever the browser has, and it has no runtime dependencies.
 
-[![Untitled, a game made with TinyTS](https://cdn.ujjwalvivek.com/showcase/tinyts-untitled.gif)](https://tinyts.ujjwalvivek.com/game/)
+[![Who Put the Lights Out?, an island adventure made with TinyTS](media/game/play.webp)](https://tinyts.ujjwalvivek.com/game/)
 
-[Play the demo game](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
+[Play Who Put the Lights Out?](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
+
+**Who Put the Lights Out?** is an island adventure where the map inks itself in as you walk. It has four islands: a meadow, a desert, a snowfield and one where the tide comes and goes. Each has a town, a dungeon and a boss, and there are three endings. The towns, the rooms and the bosses are made by hand, the islands and the way the dungeons join up come from a seed, and it loads no image, font or sound files. Its code is in [`game/`](https://github.com/ujjwalvivek/tinyts/tree/main/game).
+
+| | |
+| --- | --- |
+| ![The town with its lamps lit](media/game/town.webp) | ![The harbour and the old gate](media/game/harbour.webp) |
+| ![Swinging over the water in the dungeon](media/game/swing.webp) | ![Old Bramble, the first boss](media/game/bramble.webp) |
+| ![A desert town, the second island](media/game/parch.webp) | ![Hooking the boat over the reef](media/game/reef.webp) |
+| ![Hush, the town on the snow island](media/game/hush.webp) | ![The Frozen Bell, melting by firelight](media/game/bell.webp) |
+| ![The tide coming in on the last island](media/game/tide.webp) | ![Old Low, down in the dark](media/game/low.webp) |
+| ![The lighthouse at the end of the trail](media/game/lighthouse.webp) | ![The island on the map screen](media/game/map.webp) |
 
 ## Quick start
 

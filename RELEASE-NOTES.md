@@ -1,5 +1,15 @@
 # TinyTS Release Notes
 
+## Unreleased
+
+- Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart. It replaces the grapple runner.
+  - Four islands, each with a handmade town on land that comes from a seed: a meadow, a desert, a snowfield, and one where the tide comes and goes.
+  - Four dungeons with keys, locks and a boss. You find an anchor hook, a mirror shield and a lantern along the way.
+  - A boat to sail between the islands, and three endings.
+  - It plays on a keyboard, a gamepad or a touch screen.
+- WebGL2: the first time an image is drawn, the sprite drawn just before it no longer flashes that image for one frame.
+- `pixelated: false` now smooths images that are drawn larger or smaller than they are, on every renderer. Before, it only smoothed the canvas and sprites kept hard pixels.
+
 ## v0.3.1
 
 - Types work in projects that use `nodenext` or `node16` module resolution.

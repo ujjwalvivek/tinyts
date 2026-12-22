@@ -57,7 +57,7 @@
         "check": "npm exec tsc -- --noEmit && npm run build:all && npm test",
         "size": "esbuild src/index.ts --bundle --format=esm --minify --outfile=/dev/null 2>&1 || true",
         "serve": "python3 -m http.server 8000 -d docs",
-        "docs": "typedoc && mkdir -p docs/examples docs/dist && cp -r examples/. docs/examples/ && cp -r dist/. docs/dist/",
+        "docs": "typedoc && mkdir -p docs/examples docs/dist && cp -r examples/. docs/examples/ && cp -r dist/. docs/dist/ && node --experimental-strip-types scripts/stamp-version.ts",
         "preview": "npm run docs && cd game && npm run build && cd .. && rm -rf docs/game && cp -r game/dist docs/game && python3 -m http.server 8000 -d docs"
     },
     "devDependencies": {

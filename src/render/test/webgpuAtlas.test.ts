@@ -12,7 +12,8 @@ function stub(name) {
             if (prop === "then") return undefined;
             if (prop === "lost") return new Promise(() => {});
             if (prop === "copyExternalImageToTexture")
-                return (src, dst, size) => log.push({ op: "upload", image: src.source, x: dst.origin.x, y: dst.origin.y, w: size.width });
+                return (src, dst, size) => log.push({ op: "upload", image: src.source, x: dst.origin.x, y: dst.origin.y, w: size.width, premultiplied: dst.premultipliedAlpha });
+            if (prop === "createShaderModule") return ({ code }) => { log.push({ op: "shader", code }); return stub("shader"); };
             if (prop === "getMappedRange") return () => new ArrayBuffer(1 << 16);
             if (prop === "submit") return () => log.push({ op: "submit" });
             if (prop === "copyTextureToTexture")
@@ -38,8 +39,8 @@ Object.defineProperty(globalThis.navigator, "gpu", {
 
 const { WebGPURenderer } = await import("../rendererWebGPU.ts");
 
-async function makeRenderer() {
-    const canvas = { width: 400, height: 300, getContext: () => stub("context") };
+async function makeRenderer(smooth = false) {
+    const canvas = { width: 400, height: 300, style: { imageRendering: smooth ? "auto" : "pixelated" }, getContext: () => stub("context") };
     const r = new WebGPURenderer(canvas, () => assert.fail("fell back"));
     for (let i = 0; i < 20 && !r.ready; i++) await new Promise((res) => setTimeout(res, 0));
     assert.equal(r.ready, true);
@@ -141,4 +142,32 @@ test("refreshTexture() uploads a changed canvas again, after earlier draws are s
     assert.equal(uploads.length, 2);
     assert.equal(uploads[1].e.x, uploads[0].e.x, "same spot in the atlas");
     assert.equal(log[uploads[1].i - 1].op, "submit");
+});
+
+test("smoothing never reads the gap around an image in the atlas", async () => {
+    log.length = 0;
+    await makeRenderer(true);
+    const { code } = log.find((e) => e.op === "shader" && e.code.includes("texture_2d<f32>") && e.code.includes("SMOOTH"));
+    assert.match(code, /const SMOOTH = true;/);
+    // The one sample from the atlas is held between the middles of the image's edge texels.
+    const samples = code.match(/textureSample\(atlas, samp, ([\w.]+)\)/g);
+    assert.deepEqual(samples, ["textureSample(atlas, samp, uv)"]);
+    assert.match(code, /clamp\(input\.uv, input\.edge\.xy, input\.edge\.zw\), SMOOTH\)/);
+    assert.match(code, /vec2f\(0\.5\) \/ vec2f\(textureDimensions\(atlas\)\)/);
+});
+
+test("a refreshed canvas is premultiplied like its first upload", async () => {
+    const { refreshTexture } = await import("../../index.ts");
+    for (const smooth of [true, false]) {
+        const r = await makeRenderer(smooth);
+        log.length = 0;
+        const canvas = { width: 32, height: 32 };
+        r.begin();
+        r.drawSprite(canvas, pos);
+        refreshTexture(canvas);
+        r.drawSprite(canvas, pos);
+        r.end();
+        const flags = log.filter((e) => e.op === "upload" && e.image === canvas).map((e) => !!e.premultiplied);
+        assert.deepEqual(flags, [smooth, smooth]);
+    }
 });

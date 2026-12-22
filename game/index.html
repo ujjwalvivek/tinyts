@@ -3,65 +3,24 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Untitled Game</title>
-        <meta name="description" content="Untitled Game, a tech demo made with the TinyTS engine." />
+        <title>Who Put the Lights Out?</title>
+        <meta name="description" content="An island adventure drawn in code with the TinyTS engine." />
         <link rel="icon" href="/favicon.svg" />
         <meta property="og:type" content="website" />
-        <meta property="og:title" content="Untitled Game" />
-        <meta property="og:description" content="A tech demo made with the TinyTS engine." />
+        <meta property="og:title" content="Who Put the Lights Out?" />
+        <meta property="og:description" content="An island adventure drawn in code with the TinyTS engine." />
         <meta property="og:url" content="https://tinyts.ujjwalvivek.com/game/" />
         <meta property="og:image" content="https://tinyts.ujjwalvivek.com/game/og.png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
         <style>
-            :root {
-                --color-bg: #09090e;
-                --font-main: "TinyTS", "Courier New", Courier, monospace;
-            }
-
-            * {
-                box-sizing: border-box;
-                margin: 0;
-                padding: 0;
-            }
-
-            html,
-            body {
-                width: 100%;
-                height: 100%;
-                overflow: hidden;
-            }
-
-            body {
-                background-color: var(--color-bg);
-                color: #f3f4f6;
-                font-family: var(--font-main);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-
-            #game-container {
-                width: 100%;
-                height: 100%;
-                position: relative;
-                overflow: hidden;
-            }
-
-            #app {
-                width: 100%;
-                height: 100%;
-                position: relative;
-                background: #05070a;
-                overflow: hidden;
-            }
+            html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #2b2536; }
+            #app { position: relative; touch-action: none; }
         </style>
     </head>
     <body>
-        <div id="game-container">
-            <div id="app"></div>
-        </div>
+        <div id="app"></div>
         <script type="module" src="./src/main.ts"></script>
     </body>
 </html>
