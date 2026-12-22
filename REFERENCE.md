@@ -196,13 +196,15 @@ Defined in [assets.ts](src/core/assets.ts)
 Defined in [ecs.ts](src/core/ecs.ts)
 
 - **`Registry`** (Class)
-  - `createEntity(): Entity` - Spawns a new entity ID.
+  - `createEntity(): Entity` - Spawns a new entity ID. IDs count up and are never reused, so an ID kept after its entity is destroyed never points at a newer one.
+  - `isAlive(entity: Entity): boolean` - False once the entity has been destroyed.
   - `destroyEntity(entity: Entity): void` - Destroys an entity and all its attached components.
   - `addComponent<T>(entity: Entity, componentClass: ComponentClass<T>, instance: T): T` - Attaches a component instance to an entity.
   - `getComponent<T>(entity: Entity, componentClass: ComponentClass<T>): T | undefined` - Fetches component instance.
   - `hasComponent(entity: Entity, componentClass: ComponentClass<any>): boolean` - Checks for component presence.
   - `removeComponent(entity: Entity, componentClass: ComponentClass<any>): void` - Removes a component.
-  - `view(...componentClasses: ComponentClass<any>[]): Entity[]` - Finds all entities containing all matching components.
+  - `view(...componentClasses: ComponentClass<any>[]): Entity[]` - Finds all entities containing all matching components. Also takes `{ with, without }`. Returns the same array until a matching entity changes.
+  - `obtain<T>(componentClass, ...args): T` - Reuses a removed component if its class has `init()` or `reset()` (called with `args`), otherwise creates a new one.
   - `clear(): void` - Purges all entities and components.
 - **`Parent`** (Component Class)
   Maintains entity parent hierarchies.
@@ -259,6 +261,8 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Draws a hollow border circle.
 - **`drawSprite(image: HTMLImageElement | HTMLCanvasElement, pos: Vec2, size: Vec2, options?: SpriteOptions): void`**
   Draws an image or sprite region. Supports source framing (`sourceX`, `sourceY`, `sourceWidth`, `sourceHeight`), `angle` rotation in radians, scale flipping (`flipX`, `flipY`), and rendering `color` tint overrides.
+- **`refreshTexture(image: CanvasImageSource): void`**
+  Call after drawing into a canvas you also draw as a sprite (a health bar, a minimap), so WebGL2 and WebGPU upload it again; they keep the first upload otherwise. Canvas2D always draws the canvas as it is.
 - **`drawText(text: string, pos: Vec2, options?: TextOptions): void`**
   Draws typographic text. Options specify `size`, `font`, `color`, `align` (left/center/right), `baseline`, `outlineColor`, and `outlineThickness`. When `TextOptions.font` is omitted, TinyTS uses the bundled TinyTS font.
 - **`setRenderTransform(pos: Vec2, zoom: number): void`**
@@ -420,6 +424,7 @@ Defined in [audio.ts](src/audio/audio.ts)
   - `attack` / `decay` / `release`: ADSR envelope phases in seconds
   - `volume` / `pan`: volume level and stereo panning [-1, 1]
   - `tag`: custom identifier to allow batch stopping
+  - `delay`: seconds to wait on the audio clock before it starts (default 0)
 - **`loadAudio(url: string): Promise<AudioClip>`**
   Downloads and decodes an audio asset into an AudioBuffer.
 - **`playLoadedAudio(clip: AudioClip, options?: PlayOptions): AudioHandle`**
@@ -447,6 +452,7 @@ Defined in [audio.ts](src/audio/audio.ts)
   - `play(): void` / `stop(): void`
   - `onBeat`, `onBar`, `onFinish` callbacks
   - `update(dt)`: optional. Once `play()` is called the engine advances it every step; a game that calls `update(dt)` itself isn't advanced twice.
+  - Timing follows the audio clock: notes are scheduled 0.1 s ahead at their exact time, so slow frames don't delay or bunch them. A gap over 0.25 s (hidden tab) counts as a pause, and the song carries on from where it was. Before audio is unlocked, frame time drives it.
 - **`updateSequencers(dt: number): void`**
   Advances every playing sequencer. The engine calls it; use it only without `engineStart`.
 

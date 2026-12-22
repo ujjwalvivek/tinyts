@@ -69,6 +69,7 @@ export {
     drawLine,
     drawCircle,
     drawSprite,
+    refreshTexture,
     drawText,
     drawRectOutline,
     drawCircleOutline,
