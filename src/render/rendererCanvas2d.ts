@@ -40,6 +40,11 @@ export class Canvas2DRenderer implements Renderer {
     this.transformStack = 0;
   }
 
+  /** Nothing GPU-side to free; drops the offscreen context. */
+  destroy(): void {
+    this.offscreenCtx = null;
+  }
+
   private getViewSize(): { width: number; height: number } {
     const state = getCanvasState();
     if (state?.canvas === this.canvas) {

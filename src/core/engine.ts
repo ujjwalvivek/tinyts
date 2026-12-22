@@ -254,6 +254,7 @@ export class Engine {
         this.audioManager.destroy();
         this.particleSystem.clear();
         this.tweenManager.clear();
+        this.renderer.destroy();
         this.removeResizeListener?.();
         this.overlayCanvas?.remove();
         this.canvasManager.destroy(true);
