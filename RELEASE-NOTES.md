@@ -8,6 +8,7 @@
 - Input: presses count once per frame, a second gamepad no longer flickers, and releasing the mouse outside the canvas no longer sticks.
 - `engineStop()` frees GPU resources; colours accept `rgb()`, `hsl()` and CSS names; the voice limit counts stopped voices correctly; the font no longer requests missing files.
 - `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
+- Ready-made music: `music.adventure()`, `dungeon()`, `battle()` and `menu()` loops and `victory()`, `gameOver()` and `levelUp()` jingles, plus `music.melody()` and `music.song()` to write your own. Sequencers play on their own once started, and the Sequencer Lab has a song picker.
 - CI runs on pull requests and builds the game.
 - A lost GPU no longer leaves a blank game: WebGL2 rebuilds itself when the browser restores the context, and WebGPU asks for a new device (or hands over to the next renderer if it can't get one). `onGpuRestored(callback)` tells a game when to redraw framebuffers it drew only once.
 - WebGPU: a full texture atlas starts over instead of drawing new sprites white, so a game that loads images over time keeps working.
