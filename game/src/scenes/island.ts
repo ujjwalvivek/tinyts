@@ -10,7 +10,7 @@ import type { Told } from "../story/common";
 import { MapScreen, VIEW } from "../ui";
 import { Chart } from "../world/explore";
 import { Ground } from "../world/ground";
-import { H, makeLand, TILE, W, type Land, type Thing } from "../world/land";
+import { blocked, H, makeLand, TILE, W, type Land, type Thing } from "../world/land";
 import { inTown, type Spot } from "../world/town";
 import { GOLD, Stage, type Travel } from "./stage";
 
@@ -44,6 +44,8 @@ export abstract class Island extends Stage {
         this.folk = Object.entries(TOWN.folk).map(([who, p]) => ({ ...t(p), who, face: who === "finn" ? "side" as const : "down" as const, flip: false }));
         // First time here: off the boat, or out of bed.
         Object.assign(this.hero, isle.chart ? { x: isle.x, y: isle.y } : run.isle ? this.landing : t(TOWN.hero));
+        // An island can have been redrawn since you were last here. Never wake up inside a rock.
+        if (blocked(this.hero.x, this.hero.y, this.land.solid)) Object.assign(this.hero, run.isle ? this.landing : t(TOWN.hero));
         if (isle.chart) this.chart.unpack(isle.chart);
         this.populate();
         this.camera.pos.set(this.hero.x * TILE, this.hero.y * TILE - 20);

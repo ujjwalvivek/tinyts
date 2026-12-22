@@ -150,6 +150,35 @@ function openPass(from: Spot, solid: (x: number, y: number) => boolean, height: 
     return true;
 }
 
+/** Room for the boat: this spot and just over a tile each way is water. */
+const afloat = (h: (x: number, y: number) => number, x: number, y: number) =>
+    [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].every(([a, b]) => x + a <= 0 || y + b <= 0 || x + a >= W || y + b >= H || h(x + a, y + b) < -0.01);
+
+/**
+ * The cheapest way for the boat from its mooring to the edge of the chart, over water where it can.
+ * Returns the half-tile spots where it runs aground, so none means you can sail.
+ */
+export function aground(h: (x: number, y: number) => number, boat: Spot, shun: (x: number, y: number) => boolean = () => false): Spot[] {
+    const cost = new Float32Array(NW * NH).fill(1e9), back = new Int32Array(NW * NH), rings: number[][] = [[]];
+    const at = Math.round(boat.y * 2) * NW + Math.round(boat.x * 2), spot = (i: number): Spot => ({ x: (i % NW) / 2, y: ((i / NW) | 0) / 2 });
+    // It can drift a little way off the pier before it matters.
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const k = at + j * NW + i, p = spot(k); if (h(p.x, p.y) < -0.01) { cost[k] = 0; back[k] = k; rings[0].push(k); } }
+    for (let c = 0; c < rings.length; c++) for (const i of rings[c] ?? []) {
+        if (cost[i] < c) continue;
+        const x = i % NW, y = (i / NW) | 0;
+        if (x < 2 || y < 2 || x > NW - 3 || y > NH - 3) {
+            const out: Spot[] = [];
+            for (let k = i; back[k] !== k; k = back[k]) { const p = spot(k); if (!afloat(h, p.x, p.y)) out.push(p); }
+            return out;
+        }
+        for (const n of [i + 1, i - 1, i + NW, i - NW]) {
+            const p = spot(n), price = c + (afloat(h, p.x, p.y) ? 0 : shun(p.x, p.y) ? 60 : 4 + Math.max(0, Math.round(h(p.x, p.y) * 40)));
+            if (price < cost[n]) { cost[n] = price; back[n] = i; (rings[price] ??= []).push(n); }
+        }
+    }
+    return [];
+}
+
 /** Passes can leave slivers of hill behind. Flatten those. */
 function dropSlivers(hill: Float32Array) {
     const seen = new Uint8Array(hill.length);
@@ -211,6 +240,14 @@ function attempt(seed: number, isle: number): Land | null {
         return lerp(lerp(h, 0.16, a * 0.9), -0.14, b * (1 - a * 0.7));
     });
     const h = reader(height);
+    // Now and then the bay is a pond. Finn got in somehow, so cut the way out.
+    const stuck = aground(h, here(TOWN.boat), (x, y) => TOWN.land.some(([a, b, r]) => Math.hypot(x - town.x - a, y - town.y - b) < r + 1.5));
+    if (stuck.length) for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+        const x = i / Q, y = j / Q;
+        let d = 9;
+        for (const p of stuck) d = Math.min(d, Math.hypot(p.x - x, p.y - y));
+        if (d < 5) height[j * GW + i] = Math.min(height[j * GW + i], lerp(-0.12, 0.16, smooth(1.6, 4.4, d + (noise2D(x / 3, y / 3, 17) - 0.5) * 1.2)));
+    }
 
     // Hills: a ridge behind the town with the old gate in it, and a few inland.
     const hillAt = table((x, y) => {
