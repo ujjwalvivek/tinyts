@@ -38,3 +38,17 @@ test("a new image doesn't replace the texture of sprites already queued", () => 
     r.end();
     assert.deepEqual(draws.map((i) => i?.name), ["a", "b"]);
 });
+
+test("pixelated: false smooths images, and the default keeps hard pixels", () => {
+    for (const [style, filter, smooth] of [["auto", "LINEAR", true], ["pixelated", "NEAREST", false]]) {
+        const { canvas, params, stores, uniforms } = makeCanvas(style);
+        const r = new WebGL2Renderer(canvas);
+        params.length = 0;
+        r.begin();
+        r.drawSprite(image("a"), at);
+        r.end();
+        assert.deepEqual(params.slice(0, 2), [["TEXTURE_MIN_FILTER", filter], ["TEXTURE_MAG_FILTER", filter]]);
+        assert.deepEqual(stores, [["UNPACK_PREMULTIPLY_ALPHA_WEBGL", smooth]]);
+        assert.ok(uniforms.some(([name, on]) => name === "uSmooth" && on === Number(smooth)));
+    }
+});

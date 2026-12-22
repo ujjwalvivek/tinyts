@@ -50,6 +50,8 @@ Defined in [engine.ts](src/core/engine.ts)
 
   Pass `parent` to put the canvas in that element and fit it to the element's size (tracked with a `ResizeObserver`). Without it the canvas goes in `document.body` and fits the window. A parent with no height of its own gets one from its width. Pass `canvas` to use an existing canvas element.
 
+  `pixelated` (default `true`) keeps hard pixels when images are scaled. Set it to `false` for smooth, hand-drawn or high-resolution art.
+
   Renderers: the default import tries WebGPU, then WebGL2, then Canvas2D. Without `renderers`, `webgl: true` tries WebGL2 then Canvas2D, `webgl: false` uses Canvas2D only, and `webgpu: true` keeps the full chain.
   To ship less, import from `@ujjwalvivek/tinyts/core` (Canvas2D only) and list the GPU renderers you want, in the order to try them:
   ```ts

@@ -1,5 +1,5 @@
 import type { Vec2 } from "../core/math.js";
-import { getCanvasState } from "../core/canvas.js";
+import { getCanvasState, isSmooth } from "../core/canvas.js";
 import { notifyGpuRestored } from "./gpuEvents.js";
 import { Color } from "./color.js";
 import { ensureDefaultFontFace } from "./font.js";
@@ -126,7 +126,10 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
 fn fs(input: VOut) -> @location(0) vec4f {
   // Always sample atlas × colour.  Non-textured shapes point their
   // UVs at a 1×1 white pixel so sample = (1,1,1,1).
-  var base = textureSample(atlas, samp, input.uv) * input.color;
+  var texel = textureSample(atlas, samp, input.uv);
+  // Smoothed textures are premultiplied, so clear pixels don't darken the edges.
+  if (SMOOTH && texel.a > 0.0) { texel = vec4f(texel.rgb / texel.a, texel.a); }
+  var base = texel * input.color;
 
   // SDF shapes
   let shape = i32(input.shapeInfo.x);
@@ -360,6 +363,8 @@ export class WebGPURenderer implements Renderer {
     private brightPipeline: GPUAny = null;
     private blurPipeline: GPUAny = null;
     private compositePipeline: GPUAny = null;
+    /** Smooth scaled images, from `pixelated: false`. */
+    private readonly smooth: boolean;
     private sampler: GPUAny = null;
     private postSampler: GPUAny = null;
     private indexBuffer: GPUAny = null;
@@ -441,6 +446,7 @@ export class WebGPURenderer implements Renderer {
     ) {
         this.canvas = canvas;
         this.next = next;
+        this.smooth = isSmooth(canvas);
         const state = getCanvasState();
         this.viewWidth =
             state?.canvas === canvas ? state.logicalWidth : canvas.width;
@@ -508,10 +514,11 @@ export class WebGPURenderer implements Renderer {
 
         this.format = gpu.getPreferredCanvasFormat();
 
-        // Sampler (nearest-neighbour for pixel-art)
+        // Hard pixels unless the game asked for `pixelated: false`.
+        const filter = this.smooth ? "linear" : "nearest";
         this.sampler = this.device.createSampler({
-            magFilter: "nearest",
-            minFilter: "nearest",
+            magFilter: filter,
+            minFilter: filter,
         });
         this.postSampler = this.device.createSampler({
             magFilter: "linear",
@@ -576,7 +583,7 @@ export class WebGPURenderer implements Renderer {
         });
 
         // Pipeline
-        const shader = this.device.createShaderModule({ code: SHADER });
+        const shader = this.device.createShaderModule({ code: `const SMOOTH = ${this.smooth};\n${SHADER}` });
         // Colours leave the shader premultiplied: "one" on the destination adds rgb * a.
         const makePipeline = (dst: string) =>
             this.device.createRenderPipeline({
@@ -1742,6 +1749,7 @@ export class WebGPURenderer implements Renderer {
                 {
                     texture: this.atlasTexture,
                     origin: { x: region.x, y: region.y },
+                    premultipliedAlpha: this.smooth,
                 },
                 { width: w, height: h },
             );
@@ -1792,7 +1800,7 @@ export class WebGPURenderer implements Renderer {
             encoder ??= this.device.createCommandEncoder();
             encoder.copyTextureToTexture(
                 { texture: rec.texture },
-                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y }, premultipliedAlpha: this.smooth },
                 { width: region.w, height: region.h },
             );
         }

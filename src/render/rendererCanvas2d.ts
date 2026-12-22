@@ -1,5 +1,5 @@
 import type { Vec2 } from '../core/math.js';
-import { getCanvasState } from '../core/canvas.js';
+import { getCanvasState, isSmooth } from '../core/canvas.js';
 import { Color } from './color.js';
 import { defaultTextFont, ensureDefaultFontFace } from './font.js';
 import type { Renderer, SpriteOptions, TextOptions, FrameBuffer, RendererStats, PostProcessingConfig, BlendMode } from './types.js';
@@ -29,14 +29,18 @@ export class Canvas2DRenderer implements Renderer {
     overlayTextCalls: 0,
   };
 
+  /** Smooth scaled images, from `pixelated: false`. */
+  private readonly smooth: boolean;
+
   /**
    * Create a Canvas2D renderer.
    * @param canvas - Target canvas element.
    */
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    this.smooth = isSmooth(canvas);
     this.ctx = canvas.getContext('2d')!;
-    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.imageSmoothingEnabled = this.smooth;
     this.transformStack = 0;
   }
 
@@ -60,7 +64,7 @@ export class Canvas2DRenderer implements Renderer {
     } else {
       this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.imageSmoothingEnabled = this.smooth;
   }
 
   /** Set how following draws blend. */
@@ -143,7 +147,7 @@ export class Canvas2DRenderer implements Renderer {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = this.smooth;
     return { canvas, ctx, width, height };
   }
 

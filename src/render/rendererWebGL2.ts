@@ -1,5 +1,5 @@
 import type { Vec2 } from "../core/math.js";
-import { getCanvasState } from "../core/canvas.js";
+import { getCanvasState, isSmooth } from "../core/canvas.js";
 import { notifyGpuRestored } from "./gpuEvents.js";
 import { Color } from "./color.js";
 import { ensureDefaultFontFace } from "./font.js";
@@ -43,6 +43,7 @@ in vec2 vUV;
 in vec4 vColor;
 uniform sampler2D uTex;
 uniform int uUseTex;
+uniform int uSmooth;
 uniform int uShape;
 uniform vec4 uShapeParams;
 uniform vec2 uPixelScale;
@@ -50,6 +51,8 @@ out vec4 fragColor;
 void main() {
   vec4 base = texture(uTex, vUV);
   if (uUseTex == 1) {
+    // Smoothed textures are premultiplied, so clear pixels don't darken the edges.
+    if (uSmooth == 1 && base.a > 0.0) base.rgb /= base.a;
     base *= vColor;
   } else {
     base = vColor;
@@ -311,6 +314,8 @@ export class WebGL2Renderer implements Renderer {
     private uViewSize!: WebGLUniformLocation;
     private uCamera!: WebGLUniformLocation;
     private uTex!: WebGLUniformLocation;
+    /** Smooth scaled images, from `pixelated: false`. */
+    private readonly smooth: boolean;
     private uUseTex!: WebGLUniformLocation;
     private uShape!: WebGLUniformLocation;
     private uShapeParams!: WebGLUniformLocation;
@@ -401,6 +406,7 @@ export class WebGL2Renderer implements Renderer {
             premultipliedAlpha: false,
         })!;
         this.gl = gl;
+        this.smooth = isSmooth(canvas);
 
         this.setupGL();
 
@@ -462,6 +468,8 @@ export class WebGL2Renderer implements Renderer {
 
         gl.uniform2f(this.uViewSize, this.viewWidth, this.viewHeight);
         gl.uniform1i(this.uTex, 0);
+        gl.uniform1i(gl.getUniformLocation(this.program, "uSmooth"), this.smooth ? 1 : 0);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, this.smooth);
         gl.uniform1i(this.uShape, 0);
         gl.uniform4f(this.uShapeParams, 0, 0, 0, 0);
         gl.uniform2f(this.uPixelScale, this.viewWidth, this.viewHeight);
@@ -542,8 +550,9 @@ export class WebGL2Renderer implements Renderer {
             gl.UNSIGNED_BYTE,
             new Uint8Array([255, 255, 255, 255]),
         );
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        const filter = this.smooth ? gl.LINEAR : gl.NEAREST;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         return tex;
     }
 
@@ -679,8 +688,9 @@ export class WebGL2Renderer implements Renderer {
             gl.UNSIGNED_BYTE,
             img,
         );
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        const filter = this.smooth ? gl.LINEAR : gl.NEAREST;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         return tex;
@@ -1219,8 +1229,9 @@ export class WebGL2Renderer implements Renderer {
             gl.UNSIGNED_BYTE,
             null,
         );
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        const filter = this.smooth ? gl.LINEAR : gl.NEAREST;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
