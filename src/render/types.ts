@@ -137,9 +137,9 @@ export interface RendererStats {
     shapeSwitches: number;
     /** Number of quads queued this frame. */
     quads: number;
-    /** Number of line calls that used the Canvas2D overlay this frame. */
+    /** Always 0: lines are drawn by the renderer itself. Kept for compatibility. */
     overlayLineCalls: number;
-    /** Number of text calls that used the Canvas2D overlay this frame. */
+    /** Always 0: text is drawn by the renderer itself. Kept for compatibility. */
     overlayTextCalls: number;
 }
 
@@ -159,6 +159,23 @@ export interface FrameBuffer {
     width: number;
     /** Height of the framebuffer in pixels. */
     height: number;
+}
+
+/**
+ * A GPU renderer a game can opt into. List them in `EngineConfig.renderers`:
+ * they are tried in that order, and Canvas2D is always the last fallback.
+ * Import them from `@ujjwalvivek/tinyts/webgpu` and `@ujjwalvivek/tinyts/webgl2`.
+ */
+export interface RendererBackend {
+    /** Short name, used in warnings. */
+    readonly name: string;
+    /** Quick check before `create`; false skips this backend. */
+    isAvailable(): boolean;
+    /**
+     * Make the renderer. `next` builds the rest of the chain, for a backend
+     * that can only find out later that it can't run (WebGPU's async setup).
+     */
+    create(canvas: HTMLCanvasElement, next: () => Renderer): Renderer;
 }
 
 /** Backend-agnostic 2D renderer interface. */
