@@ -36,6 +36,8 @@ export interface SynthOptions {
     group?: string;
     /** Custom tag for mass-stopping or identifying sounds. */
     tag?: string;
+    /** Seconds to wait on the audio clock before the sound starts (default 0). */
+    delay?: number;
 }
 
 /** Alias for backward compat */
@@ -441,7 +443,7 @@ export function playSound(params: SynthOptions): AudioHandle {
         return h;
     }
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + Math.max(0, params.delay ?? 0);
     const wave = params.wave ?? "square";
     const frequency = params.frequency ?? 440;
     const frequencySlide = params.frequencySlide ?? 0;
@@ -781,6 +783,11 @@ export function midiToFreq(note: number): number {
     return 440 * Math.pow(2, (note - 69) / 12);
 }
 
+/** Seconds of music scheduled ahead on the audio clock. */
+const SEQ_LOOKAHEAD = 0.1;
+/** A longer gap between advances than this counts as a pause. */
+const SEQ_MAX_GAP = 0.25;
+
 /** Sequencers that are playing; the engine advances them every fixed step. */
 const playingSequencers = new Set<Sequencer>();
 
@@ -843,6 +850,12 @@ export class Sequencer {
     private _lastNoteIdx: number[] = [];
     private _activeHandles: AudioHandle[] = [];
     private _lastBeatInt: number = -1;
+    /** Where notes have been scheduled up to, as a beat in the loop. */
+    private _cursor = 0;
+    /** How many beats the scheduling cursor is ahead of `currentBeat`. */
+    private _ahead = 0;
+    /** Audio clock at the last advance, or -1 when not following it. */
+    private _lastClock = -1;
 
     constructor(bpm: number = 120) {
         this.bpm = bpm;
@@ -874,13 +887,17 @@ export class Sequencer {
         this._lastBeatInt = -1;
         this._lastNoteIdx = this.tracks.map(() => 0);
         this._activeHandles = [];
+        this._cursor = 0;
+        this._ahead = 0;
+        const ctx = getAudioManager().ctx;
+        this._lastClock = ctx && ctx.state === "running" ? ctx.currentTime : -1;
 
         // Fire beat 0 immediately
         this.onBeat?.(0, 0);
         this._lastBeatInt = 0;
     }
 
-    /** Stop playback and silence all active notes. */
+    /** Stop playback and silence all active notes, including ones scheduled ahead. */
     stop(): void {
         this.playing = false;
         playingSequencers.delete(this);
@@ -898,6 +915,8 @@ export class Sequencer {
     /**
      * Advance the sequencer by dt seconds.
      * Call this every frame from your game loop.
+     * While the audio context runs, timing follows the audio clock and `dt`
+     * only stands in after a long pause, such as a hidden tab.
      */
     update(dt: number): void {
         this._updatedThisStep = true;
@@ -916,18 +935,41 @@ export class Sequencer {
     private _advance(dt: number): void {
         if (!this.playing) return;
 
+        // Follow the audio clock while it runs, so a long frame neither
+        // delays notes nor bunches them up. A gap longer than
+        // SEQ_MAX_GAP (hidden tab, paused game) counts as a pause: the song
+        // carries on from where it was instead of skipping ahead.
+        const ctx = getAudioManager().ctx;
+        const running = !!ctx && ctx.state === "running";
+        let elapsed = dt;
+        if (running) {
+            const now = ctx!.currentTime;
+            if (this._lastClock >= 0) {
+                const clockDt = now - this._lastClock;
+                if (clockDt >= 0 && clockDt <= SEQ_MAX_GAP) elapsed = clockDt;
+            }
+            this._lastClock = now;
+        } else {
+            this._lastClock = -1;
+        }
+
+        const bps = this.bpm / 60;
+        const step = elapsed * bps;
         const prevBeat = this.currentBeat;
-        this.currentBeat += dt * (this.bpm / 60);
+        this.currentBeat += step;
+        this._ahead -= step;
 
         const tb = this.totalBeats;
-        let wrapped = false;
+
+        // Schedule every note up to the lookahead on the audio clock
+        // (or up to the playhead when the clock isn't running).
+        this._schedule(tb, running, bps);
 
         if (this.currentBeat >= tb) {
             if (this.loop) {
                 this.currentBeat -= tb;
+                if (this.currentBeat >= tb) this.currentBeat %= tb;
                 this.currentBar = 0;
-                this._lastNoteIdx = this.tracks.map(() => 0);
-                wrapped = true;
             } else {
                 this.playing = false;
                 playingSequencers.delete(this);
@@ -935,14 +977,8 @@ export class Sequencer {
                 return;
             }
         }
-
-        // Fire notes: handle wrap-around by scheduling in two segments
-        if (wrapped) {
-            this._fireNotesBetween(prevBeat, tb);
-            this._fireNotesBetween(-0.001, this.currentBeat);
-        } else {
-            this._fireNotesBetween(prevBeat, this.currentBeat);
-        }
+        // A bar can be skipped over in one advance; report the new one.
+        if (this.currentBeat < prevBeat) this._lastBeatInt = -1;
 
         // Beat callback
         this._beatCallback(this.currentBeat);
@@ -958,6 +994,52 @@ export class Sequencer {
         this._activeHandles = this._activeHandles.filter((h) => !h.done);
     }
 
+    /**
+     * Move the scheduling cursor until it is `lookahead` beats past the
+     * playhead, starting each note at its own time on the audio clock.
+     */
+    private _schedule(tb: number, running: boolean, bps: number): void {
+        const lookahead = running ? SEQ_LOOKAHEAD * bps : 0;
+        // On the audio clock, notes the cursor passed long ago (it fell
+        // behind) are skipped, not played all at once.
+        if (running && this._ahead < -SEQ_MAX_GAP * bps) {
+            const skip = -this._ahead;
+            this._ahead = 0;
+            this._moveCursor(skip, tb, false, 0, bps);
+        }
+        const need = lookahead - this._ahead;
+        if (need <= 0) return;
+        this._moveCursor(need, tb, true, this._ahead, bps);
+        this._ahead = lookahead;
+    }
+
+    /** Advance the cursor by `beats`, firing (or skipping) notes it passes. */
+    private _moveCursor(
+        beats: number,
+        tb: number,
+        fire: boolean,
+        aheadAtCursor: number,
+        bps: number,
+    ): void {
+        let left = beats;
+        let offset = aheadAtCursor;
+        while (left > 0) {
+            if (this._cursor >= tb) {
+                if (!this.loop) {
+                    this._cursor = tb;
+                    return;
+                }
+                this._cursor = 0;
+                this._lastNoteIdx = this.tracks.map(() => 0);
+            }
+            const span = Math.min(left, tb - this._cursor);
+            this._fireNotesBetween(this._cursor, this._cursor + span, fire, offset, bps);
+            this._cursor += span;
+            offset += span;
+            left -= span;
+        }
+    }
+
     /** Total beats of the longest pattern in the sequence. */
     get totalBeats(): number {
         let maxB = 0;
@@ -968,15 +1050,24 @@ export class Sequencer {
         return maxB || 16;
     }
 
-    /** Fire any notes that should start between prevBeat and currentBeat. */
-    private _fireNotesBetween(prevBeat: number, currBeat: number): void {
+    /**
+     * Fire any notes that start between prevBeat and currBeat. `offset` is how
+     * many beats prevBeat lies after the playhead, which sets each note's delay.
+     */
+    private _fireNotesBetween(
+        prevBeat: number,
+        currBeat: number,
+        fire = true,
+        offset = 0,
+        bps = this.bpm / 60,
+    ): void {
         for (let t = 0; t < this.tracks.length; t++) {
             const track = this.tracks[t];
             const pattern = this.patterns.get(track.pattern);
             if (!pattern) continue;
 
             const notes = pattern.notes;
-            let idx = this._lastNoteIdx[t];
+            let idx = this._lastNoteIdx[t] ?? 0;
 
             while (idx < notes.length) {
                 const note = notes[idx];
@@ -985,17 +1076,18 @@ export class Sequencer {
 
                 if (absBeat >= currBeat) break;
 
-                if (absBeat >= prevBeat) {
-                    this._fireNote(track, note);
-                    this._lastNoteIdx[t] = idx + 1;
+                if (absBeat >= prevBeat && fire) {
+                    const delay = (offset + absBeat - prevBeat) / bps;
+                    this._fireNote(track, note, Math.max(0, delay));
                 }
+                this._lastNoteIdx[t] = idx + 1;
 
                 idx++;
             }
         }
     }
 
-    private _fireNote(track: TrackDef, note: TimedNote): void {
+    private _fireNote(track: TrackDef, note: TimedNote, delay = 0): void {
         const freq = midiToFreq(note.note + (track.pitchOffset ?? 0));
         const vol = (note.velocity ?? 0.3) * (track.volume ?? 1);
 
@@ -1022,6 +1114,7 @@ export class Sequencer {
             release: rel,
             group: "music",
             tag: "sequencer",
+            delay,
         });
 
         this._activeHandles.push(handle);

@@ -404,6 +404,7 @@ Defined in [audio.ts](src/audio/audio.ts)
   - `attack` / `decay` / `release`: ADSR envelope phases in seconds
   - `volume` / `pan`: volume level and stereo panning [-1, 1]
   - `tag`: custom identifier to allow batch stopping
+  - `delay`: seconds to wait on the audio clock before it starts (default 0)
 - **`loadAudio(url: string): Promise<AudioClip>`**
   Downloads and decodes an audio asset into an AudioBuffer.
 - **`playLoadedAudio(clip: AudioClip, options?: PlayOptions): AudioHandle`**
@@ -431,6 +432,7 @@ Defined in [audio.ts](src/audio/audio.ts)
   - `play(): void` / `stop(): void`
   - `onBeat`, `onBar`, `onFinish` callbacks
   - `update(dt)`: optional. Once `play()` is called the engine advances it every step; a game that calls `update(dt)` itself isn't advanced twice.
+  - Timing follows the audio clock: notes are scheduled 0.1 s ahead at their exact time, so slow frames don't delay or bunch them. A gap over 0.25 s (hidden tab) counts as a pause, and the song carries on from where it was. Before audio is unlocked, frame time drives it.
 - **`updateSequencers(dt: number): void`**
   Advances every playing sequencer. The engine calls it; use it only without `engineStart`.
 
