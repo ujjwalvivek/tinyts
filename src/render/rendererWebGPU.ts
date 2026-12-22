@@ -767,7 +767,7 @@ export class WebGPURenderer implements Renderer {
             this.commandEncoder = null;
         }
 
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         this.commandEncoder = this.device.createCommandEncoder();
         this.pass = this.commandEncoder.beginRenderPass({
             colorAttachments: [
@@ -918,7 +918,7 @@ export class WebGPURenderer implements Renderer {
             this.fallback.drawRect(pos, size, color);
             return;
         }
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const wu = this.whiteU;
         const wv = this.whiteV;
         this.addInstance(
@@ -946,7 +946,7 @@ export class WebGPURenderer implements Renderer {
             this.fallback.drawCircle(pos, radius, color);
             return;
         }
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const wu = this.whiteU;
         const wv = this.whiteV;
         this.addInstance(
@@ -978,7 +978,7 @@ export class WebGPURenderer implements Renderer {
         const dy = b.y - a.y;
         const len = Math.hypot(dx, dy);
         if (len <= 0) return;
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const wu = this.whiteU;
         const wv = this.whiteV;
         // Line = rotated rect.
@@ -1015,7 +1015,7 @@ export class WebGPURenderer implements Renderer {
             this.fallback.drawRectOutline(pos, size, color, thickness);
             return;
         }
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const wu = this.whiteU;
         const wv = this.whiteV;
         this.addInstance(
@@ -1048,7 +1048,7 @@ export class WebGPURenderer implements Renderer {
             this.fallback.drawCircleOutline(pos, radius, color, thickness);
             return;
         }
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const d = radius * 2;
         const wu = this.whiteU;
         const wv = this.whiteV;
@@ -1137,7 +1137,7 @@ export class WebGPURenderer implements Renderer {
 
         if (options && options.color) {
             const color = options.color;
-            const tint = color instanceof Color ? color : Color.fromHex(color);
+            const tint = color instanceof Color ? color : Color.shared(color);
             r = tint.r;
             g = tint.g;
             b = tint.b;
@@ -1177,7 +1177,7 @@ export class WebGPURenderer implements Renderer {
         const color = options?.color
             ? options.color instanceof Color
                 ? options.color
-                : Color.fromHex(options.color)
+                : Color.shared(options.color)
             : WHITE_TEXT;
         const pixelScale = this.boundFrameBuffer
             ? this.camZoom

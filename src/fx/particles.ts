@@ -653,7 +653,7 @@ function resolveColor(
 }
 
 function parseHex(hex: string): { r: number; g: number; b: number; a: number } {
-    const c = Color.fromHex(hex);
+    const c = Color.shared(hex);
     return { r: c.r, g: c.g, b: c.b, a: c.a };
 }
 

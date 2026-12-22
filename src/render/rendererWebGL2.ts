@@ -925,7 +925,7 @@ export class WebGL2Renderer implements Renderer {
     /** Clear the screen with a color. */
     clear(color: string | Color): void {
         this.flush();
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const gl = this.gl;
         gl.clearColor(c.r, c.g, c.b, c.a);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1304,7 +1304,7 @@ export class WebGL2Renderer implements Renderer {
 
     /** Draw a filled rectangle. */
     drawRect(pos: Vec2, size: Vec2, color: string | Color): void {
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         this.bindTexture(null);
         this.setUseTex(0);
         this.setShape(0, 0, 0, 0, 0);
@@ -1326,7 +1326,7 @@ export class WebGL2Renderer implements Renderer {
 
     /** Draw a filled circle. */
     drawCircle(pos: Vec2, radius: number, color: string | Color): void {
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         this.bindTexture(null);
         this.setUseTex(0);
         this.setShape(1, 0, 0, 0, 0);
@@ -1354,7 +1354,7 @@ export class WebGL2Renderer implements Renderer {
         color: string | Color,
         thickness: number = 1,
     ): void {
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         this.bindTexture(null);
         this.setUseTex(0);
         const tx = thickness / size.x;
@@ -1383,7 +1383,7 @@ export class WebGL2Renderer implements Renderer {
         color: string | Color,
         thickness: number = 1,
     ): void {
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         this.bindTexture(null);
         this.setUseTex(0);
         const d = radius * 2;
@@ -1442,7 +1442,7 @@ export class WebGL2Renderer implements Renderer {
         const tint = options?.color
             ? options.color instanceof Color
                 ? options.color
-                : Color.fromHex(options.color)
+                : Color.shared(options.color)
             : null;
         const r = tint ? tint.r : 1;
         const g = tint ? tint.g : 1;
@@ -1536,7 +1536,7 @@ export class WebGL2Renderer implements Renderer {
         const len = Math.hypot(dx, dy);
         if (len <= 0 || thickness <= 0) return;
 
-        const c = color instanceof Color ? color : Color.fromHex(color);
+        const c = color instanceof Color ? color : Color.shared(color);
         const half = thickness / 2;
         const nx = (-dy / len) * half;
         const ny = (dx / len) * half;
@@ -1570,7 +1570,7 @@ export class WebGL2Renderer implements Renderer {
         const color = options?.color
             ? options.color instanceof Color
                 ? options.color
-                : Color.fromHex(options.color)
+                : Color.shared(options.color)
             : WHITE_TEXT;
         // Screen pixels per logical pixel; framebuffers draw at 1:1.
         const pixelScale = this.boundFrameBuffer

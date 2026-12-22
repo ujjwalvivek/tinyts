@@ -101,9 +101,19 @@ export class Color {
     /**
      * Parse a colour string into a Color: "#rgb", "#rrggbb", "#rrggbbaa",
      * "rgb(...)"/"rgba(...)", "hsl(...)"/"hsla(...)", or any other CSS colour
-     * the browser understands (named colours like "tomato").
+     * the browser understands (named colours like "tomato"). Returns a new
+     * Color each time, so changing it is safe.
      */
     static fromHex(hex: string): Color {
+        return Color.shared(hex).clone();
+    }
+
+    /**
+     * The cached Color for a string, for renderers that only read it.
+     * Never change the result: every caller gets the same object.
+     * @internal
+     */
+    static shared(hex: string): Color {
         const cached = Color.hexCache.get(hex);
         if (cached) return cached;
         const parsed = parseColor(hex) ?? parseColor(cssColor(hex)) ?? badColor(hex);

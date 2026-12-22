@@ -43,6 +43,11 @@ test("Color parses and serializes hex and rgba values", () => {
     assert.equal(rgb(255, 0, 0, 0.5).toString(), "rgba(255,0,0,0.5)");
 });
 
+test("changing a parsed Color leaves later ones alone", () => {
+    for (let i = 0; i < 5; i++) Color.fromHex("#f38ba8").darken(0.5);
+    assert.equal(Color.fromHex("#f38ba8").toHex(), "#f38ba8");
+});
+
 test("HSL helpers use fractional and percentage APIs correctly", () => {
     assert.equal(Color.fromHSL(0, 1, 0.5).toHex(), "#ff0000");
     assert.equal(hsl(120, 100, 50).toHex(), "#00ff00");
