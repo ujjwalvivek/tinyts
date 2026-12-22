@@ -17,6 +17,7 @@
 - Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
 - Particles move and draw on their own: `updateParticles()` and `renderParticles()` are now optional. Calling `renderParticles()` still places them where you want, such as inside the camera.
 - Tilemaps draw an `image` per tile (with variants), and new `tilemapFromGrid`, `createRng(seed)` and level generators `generateCaves`, `generateDungeon` and `generatePlatformer`. Noise takes an optional seed.
+- New Texture Maker in the examples: build a 16px tile or sprite from shapes, see it repeat and move, walk through a world made with it, and take the PNG or the code. It replaces the old Procedural Tiles designer.
 - New Benchmark page in the examples: six set scenes on each renderer, with frames per second, frame time, engine time and draw calls, and a Markdown table to copy.
 
 ## v0.2.1

@@ -170,6 +170,7 @@ Nothing in these needs an asset file. Each one makes something you can copy stra
 
 | Tool | What you get |
 | ---- | ------------ |
+| [Texture Maker](https://tinyts.ujjwalvivek.com/examples/texture-maker/) | Your own 16px tile or sprite, built from shapes, as a PNG or the `createTexture` code |
 | [Tileset Maker](https://tinyts.ujjwalvivek.com/examples/procedural-tiles/) | An 11-tile 16px tileset in four styles, as a PNG or the code that draws it |
 | [Character Maker](https://tinyts.ujjwalvivek.com/examples/sprites/) | A 4-direction walking sprite sheet from a seed, with the `SpriteAnimation` setup |
 | [Effect Maker](https://tinyts.ujjwalvivek.com/examples/particle-lab/) | 12 effects (explosion, fire, hit, pickup, heal, rain, snow…) as a `playEffect(x, y)` function |
