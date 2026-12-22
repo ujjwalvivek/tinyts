@@ -194,13 +194,15 @@ Defined in [assets.ts](src/core/assets.ts)
 Defined in [ecs.ts](src/core/ecs.ts)
 
 - **`Registry`** (Class)
-  - `createEntity(): Entity` - Spawns a new entity ID.
+  - `createEntity(): Entity` - Spawns a new entity ID. IDs count up and are never reused, so an ID kept after its entity is destroyed never points at a newer one.
+  - `isAlive(entity: Entity): boolean` - False once the entity has been destroyed.
   - `destroyEntity(entity: Entity): void` - Destroys an entity and all its attached components.
   - `addComponent<T>(entity: Entity, componentClass: ComponentClass<T>, instance: T): T` - Attaches a component instance to an entity.
   - `getComponent<T>(entity: Entity, componentClass: ComponentClass<T>): T | undefined` - Fetches component instance.
   - `hasComponent(entity: Entity, componentClass: ComponentClass<any>): boolean` - Checks for component presence.
   - `removeComponent(entity: Entity, componentClass: ComponentClass<any>): void` - Removes a component.
-  - `view(...componentClasses: ComponentClass<any>[]): Entity[]` - Finds all entities containing all matching components.
+  - `view(...componentClasses: ComponentClass<any>[]): Entity[]` - Finds all entities containing all matching components. Also takes `{ with, without }`. Returns the same array until a matching entity changes.
+  - `obtain<T>(componentClass, ...args): T` - Reuses a removed component if its class has `init()` or `reset()` (called with `args`), otherwise creates a new one.
   - `clear(): void` - Purges all entities and components.
 - **`Parent`** (Component Class)
   Maintains entity parent hierarchies.
