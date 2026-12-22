@@ -144,6 +144,16 @@ export function drawSprite(
     getRenderer().drawSprite(image, pos, size, options);
 }
 
+/**
+ * Tell the renderer that a canvas you draw as a sprite has changed, so the
+ * GPU renderers upload it again before its next draw. Call it after drawing
+ * into the canvas; Canvas2D always draws the canvas as it is now.
+ */
+export function refreshTexture(image: CanvasImageSource): void {
+    const img = image as { tinytsVersion?: number };
+    img.tinytsVersion = (img.tinytsVersion ?? 0) + 1;
+}
+
 /** Draw text at a position. */
 export function drawText(text: string, pos: Vec2, options?: TextOptions): void {
     getRenderer().drawText(text, pos, options);

@@ -54,6 +54,8 @@ WebGL2 draws everything as quads in one big vertex buffer.
 - **Blending:** colours are passed straight (not premultiplied); the fragment shader premultiplies before writing, and the blend is `ONE, ONE_MINUS_SRC_ALPHA`.
 - **Textures:** each image or canvas becomes its own GL texture, cached per object. A canvas that carries a `tinytsVersion` number is uploaded again when the number changes.
 
+- **Lost context:** if the browser takes the GPU away (a driver reset, too many tabs), the renderer stops drawing, asks the browser to restore it, and then builds its programs and buffers again. Textures upload again the next time they are drawn, and framebuffers get new GL objects of the same size; anything drawn into a framebuffer only once has to be drawn again, which is what `onGpuRestored(callback)` is for.
+
 The fewest draw calls come from drawing all of one shape kind and one texture together.
 
 ## 4. WebGPU: instances and one atlas
@@ -62,9 +64,10 @@ WebGPU removes most of the reasons WebGL2 flushes.
 
 - **Instances, not vertices:** each quad is one instance of 20 floats (80 bytes) in a storage buffer: centre and half-size, UV rectangle, colour, shape kind with its parameters and rotation, and the camera. The vertex shader builds the four corners from `vertex_index`.
 - **Per-instance shape and camera:** because shape and camera live in the instance, changing them doesn't end a draw call.
-- **One 2048 × 2048 atlas:** every image is copied into a shared atlas texture with a shelf packer (1 px padding), so switching images doesn't end a draw call either. A white pixel at a fixed spot serves untextured shapes. When the atlas is full, a warning is logged and the sprite draws white.
+- **One 2048 × 2048 atlas:** every image is copied into a shared atlas texture with a shelf packer (1 px padding), so switching images doesn't end a draw call either. A white pixel at a fixed spot serves untextured shapes. When the atlas is full, draws so far are submitted and the atlas starts over empty: images still in use are copied in again as they're drawn, and framebuffers get their space back. Only a single frame that needs more than the whole atlas draws its overflow white, with one warning.
 - **Framebuffers:** an off-screen target is its own texture; when it's drawn, its contents are copied into a reserved atlas region, so it batches like any sprite.
 - **Buffer growth:** the instance buffer starts at 8,192 instances and doubles when a frame needs more.
+- **Lost device:** when `device.lost` resolves for any reason other than shutting down, the renderer asks for a new adapter and device and builds the atlas, pipelines and framebuffer textures again; frames in between draw nothing. If no new device comes, it hands over to the next renderer in the chain. Either way `onGpuRestored` callbacks run, told whether the renderer changed.
 
 In practice a frame is usually one draw call, unless it switches render targets or post-processing passes.
 
