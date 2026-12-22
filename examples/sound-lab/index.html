@@ -473,7 +473,7 @@
             <div id="code-area">
                 <details open>
                     <summary>Generated Code</summary>
-                    <pre id="code-box">{ }</pre>
+                    <pre id="code-box">playSound({ });</pre>
                     <button id="copy-btn">Copy Code</button>
                 </details>
             </div>
@@ -782,7 +782,7 @@
                     readUI();
                     const a = (v, d) =>
                         v.toFixed(d ?? (v < 0.1 ? 3 : v < 1 ? 2 : 1));
-                    const lines = ["{"];
+                    const lines = ["playSound({"];
                     const L = (k, v) => {
                         if (v !== undefined && v !== null)
                             lines.push("  " + k + ": " + v + ",");
@@ -801,7 +801,7 @@
                     if (C.group !== "sfx") L("group", "'" + C.group + "'");
                     if (C.tag) L("tag", "'" + C.tag + "'");
 
-                    lines.push("}");
+                    lines.push("});");
                     return lines.join("\n");
                 }
 
@@ -884,7 +884,7 @@
 
                 $("copy-btn").addEventListener("click", () => {
                     navigator.clipboard
-                        .writeText("tinyts.playSound(" + generateCode() + ")")
+                        .writeText(generateCode())
                         .then(() => {
                             $("copy-btn").textContent = "Copied!";
                             $("copy-btn").classList.add("copied");
