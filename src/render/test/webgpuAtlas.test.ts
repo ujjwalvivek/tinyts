@@ -1,0 +1,125 @@
+// @ts-nocheck
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// A stand-in WebGPU device that accepts every call and logs the ones the
+// atlas cares about: uploads, copies into the atlas and submits.
+const log = [];
+function stub(name) {
+    const fn = function () {};
+    return new Proxy(fn, {
+        get(_t, prop) {
+            if (prop === "then") return undefined;
+            if (prop === "lost") return new Promise(() => {});
+            if (prop === "copyExternalImageToTexture")
+                return (src, dst, size) => log.push({ op: "upload", image: src.source, x: dst.origin.x, y: dst.origin.y, w: size.width });
+            if (prop === "getMappedRange") return () => new ArrayBuffer(1 << 16);
+            if (prop === "submit") return () => log.push({ op: "submit" });
+            if (prop === "copyTextureToTexture")
+                return (_src, dst) => log.push({ op: "copyFb", x: dst.origin.x, y: dst.origin.y });
+            return stub(`${name}.${String(prop)}`);
+        },
+        apply() {
+            return stub(`${name}()`);
+        },
+    });
+}
+const device = stub("device");
+globalThis.GPUBufferUsage = { INDEX: 1, VERTEX: 2, UNIFORM: 4, STORAGE: 8, COPY_DST: 16, COPY_SRC: 32 };
+globalThis.GPUTextureUsage = { TEXTURE_BINDING: 1, COPY_DST: 2, RENDER_ATTACHMENT: 4, COPY_SRC: 8 };
+globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2 };
+Object.defineProperty(globalThis.navigator, "gpu", {
+    configurable: true,
+    value: {
+        requestAdapter: async () => ({ requestDevice: async () => device }),
+        getPreferredCanvasFormat: () => "rgba8unorm",
+    },
+});
+
+const { WebGPURenderer } = await import("../rendererWebGPU.ts");
+
+async function makeRenderer() {
+    const canvas = { width: 400, height: 300, getContext: () => stub("context") };
+    const r = new WebGPURenderer(canvas, () => assert.fail("fell back"));
+    for (let i = 0; i < 20 && !r.ready; i++) await new Promise((res) => setTimeout(res, 0));
+    assert.equal(r.ready, true);
+    return r;
+}
+const img = (n) => ({ width: 300, height: 300, n });
+const pos = { x: 0, y: 0 };
+
+test("a full WebGPU atlas starts over instead of drawing white", async () => {
+    log.length = 0;
+    const warn = console.warn;
+    const warnings = [];
+    console.warn = (m) => warnings.push(String(m));
+    try {
+        const r = await makeRenderer();
+        // 2048x2048 holds 36 images of 300x300; draw 80, a new one each frame.
+        for (let i = 0; i < 80; i++) {
+            r.begin();
+            r.drawSprite(img(i), pos);
+            r.end();
+        }
+        const uploads = log.filter((e) => e.op === "upload");
+        assert.equal(uploads.length, 80, "every image got space");
+        assert.deepEqual(warnings.filter((w) => /atlas full/.test(w)), []);
+        // Whatever was queued before a clear is submitted before the atlas is overwritten.
+        const firstReuse = log.findIndex((e, i) => e.op === "upload" && i > 0 && e.x === 2 && e.y === 0 && log.slice(0, i).some((p) => p.op === "upload" && p.x === 2 && p.y === 0));
+        assert.ok(firstReuse > 0, "the atlas was reused");
+        assert.equal(log[firstReuse - 1].op, "submit");
+    } finally {
+        console.warn = warn;
+    }
+});
+
+test("an image drawn again after a clear is uploaded again", async () => {
+    log.length = 0;
+    const r = await makeRenderer();
+    const keep = img("keep");
+    for (let i = 0; i < 50; i++) {
+        r.begin();
+        r.drawSprite(keep, pos);
+        r.drawSprite(img(i), pos);
+        r.end();
+    }
+    const keepUploads = log.filter((e) => e.op === "upload" && e.image === keep).length;
+    assert.ok(keepUploads >= 2, `kept image uploaded ${keepUploads} times`);
+});
+
+test("framebuffers get their space and pixels back after a clear", async () => {
+    log.length = 0;
+    const r = await makeRenderer();
+    const fb = r.createFrameBuffer(64, 64);
+    r.begin();
+    r.bindFrameBuffer(fb);
+    r.drawRect({ x: 0, y: 0 }, { x: 64, y: 64 }, "#ff0000");
+    r.bindFrameBuffer(null);
+    r.end();
+    const before = log.filter((e) => e.op === "copyFb").length;
+    for (let i = 0; i < 40; i++) {
+        r.begin();
+        r.drawSprite(img(i), pos);
+        r.drawFrameBuffer(fb, 0, 0, 64, 64);
+        r.end();
+    }
+    assert.ok(log.filter((e) => e.op === "copyFb").length > before, "framebuffer copied into the new atlas");
+});
+
+test("a frame that needs more than the atlas holds clears once and warns once", async () => {
+    log.length = 0;
+    const warn = console.warn;
+    const warnings = [];
+    console.warn = (m) => warnings.push(String(m));
+    try {
+        const r = await makeRenderer();
+        r.begin();
+        for (let i = 0; i < 100; i++) r.drawSprite(img(i), pos);
+        r.end();
+        assert.equal(warnings.filter((w) => /atlas full/.test(w)).length, 1);
+        // 36 fit, one clear, 36 more, the rest draw white.
+        assert.equal(log.filter((e) => e.op === "upload").length, 72);
+    } finally {
+        console.warn = warn;
+    }
+});

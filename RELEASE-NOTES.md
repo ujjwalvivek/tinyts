@@ -10,6 +10,7 @@
 - `build` now builds the CommonJS file too, and `deploy` is renamed `preview`, since it serves the site locally.
 - CI runs on pull requests and builds the game.
 - A lost GPU no longer leaves a blank game: WebGL2 rebuilds itself when the browser restores the context, and WebGPU asks for a new device (or hands over to the next renderer if it can't get one). `onGpuRestored(callback)` tells a game when to redraw framebuffers it drew only once.
+- WebGPU: a full texture atlas starts over instead of drawing new sprites white, so a game that loads images over time keeps working.
 - Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
 - Particles move and draw on their own: `updateParticles()` and `renderParticles()` are now optional. Calling `renderParticles()` still places them where you want, such as inside the camera.
 - Tilemaps draw an `image` per tile (with variants), and new `tilemapFromGrid`, `createRng(seed)` and level generators `generateCaves`, `generateDungeon` and `generatePlatformer`. Noise takes an optional seed.
