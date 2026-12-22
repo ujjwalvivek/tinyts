@@ -1,5 +1,9 @@
 # TinyTS Release Notes
 
+## Unreleased
+
+- WebGL2: the first time an image is drawn, the sprite drawn just before it no longer flashes that image for one frame.
+
 ## v0.3.1
 
 - Types work in projects that use `nodenext` or `node16` module resolution.

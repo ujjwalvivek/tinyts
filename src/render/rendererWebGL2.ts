@@ -649,7 +649,10 @@ export class WebGL2Renderer implements Renderer {
         let tex = this.texCache.get(img);
         const version = (img as VersionedCanvas).tinytsVersion;
         if (!tex) {
+            // Uploading binds the new texture, so draw what's queued with the old one first.
+            this.flush();
             tex = this.uploadTexture(img);
+            this.currentTex = null;
             this.texCache.set(img, tex);
             if (version !== undefined) this.texVersions.set(img, version);
         } else if (version !== undefined && this.texVersions.get(img) !== version) {
