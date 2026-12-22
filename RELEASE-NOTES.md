@@ -1,6 +1,6 @@
 # TinyTS Release Notes
 
-## Unreleased
+## v0.3.0
 
 - Renderers: the default import now tries WebGPU, then WebGL2, then Canvas2D. `@ujjwalvivek/tinyts/core` ships Canvas2D only, and `@ujjwalvivek/tinyts/webgl2` and `@ujjwalvivek/tinyts/webgpu` add GPU renderers through the new `renderers` option.
 - Text and lines draw inside the WebGL2 and WebGPU batches, so they layer with sprites. Semi-transparent colours, upside-down WebGL2 sprites and WebGPU framebuffers are fixed.
@@ -12,6 +12,7 @@
 - Music keeps time on the audio clock: notes are scheduled slightly ahead at their exact time, so long frames no longer make songs drift or bunch up, and a hidden tab resumes the song where it was. `playSound()` takes a `delay`.
 - CI runs on pull requests and builds the game.
 - A lost GPU no longer leaves a blank game: WebGL2 rebuilds itself when the browser restores the context, and WebGPU asks for a new device (or hands over to the next renderer if it can't get one). `onGpuRestored(callback)` tells a game when to redraw framebuffers it drew only once.
+- WebGPU draws sprites, tiles, text and framebuffers the right way up; before, every image was upside down.
 - WebGPU: a full texture atlas starts over instead of drawing new sprites white, so a game that loads images over time keeps working.
 - `refreshTexture(canvas)` makes WebGL2 and WebGPU upload a canvas again after you draw into it; before, they kept drawing its first version.
 - Particles look the same on WebGL2 and WebGPU as on Canvas2D: additive glow, streaks, rotation and sprite tints were missing on the GPU renderers. New `glow` particle shape, `area` spawning, `setBlendMode()`, a new `fx.pickup` preset, and every `fx` preset retuned to read well at game scale.
