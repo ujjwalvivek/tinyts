@@ -123,3 +123,22 @@ test("a frame that needs more than the atlas holds clears once and warns once", 
         console.warn = warn;
     }
 });
+
+test("refreshTexture() uploads a changed canvas again, after earlier draws are submitted", async () => {
+    const { refreshTexture } = await import("../../index.ts");
+    log.length = 0;
+    const r = await makeRenderer();
+    const canvas = { width: 32, height: 32 };
+    r.begin();
+    r.drawSprite(canvas, pos);
+    r.end();
+    r.begin();
+    r.drawSprite(canvas, pos); // unchanged: no upload
+    refreshTexture(canvas);
+    r.drawSprite(canvas, pos);
+    r.end();
+    const uploads = log.map((e, i) => ({ e, i })).filter(({ e }) => e.op === "upload" && e.image === canvas);
+    assert.equal(uploads.length, 2);
+    assert.equal(uploads[1].e.x, uploads[0].e.x, "same spot in the atlas");
+    assert.equal(log[uploads[1].i - 1].op, "submit");
+});
