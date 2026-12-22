@@ -1,6 +1,6 @@
 # TinyTS Release Notes
 
-## Unreleased
+## v0.3.2
 
 - Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart. It replaces the grapple runner.
   - Four islands, each with a handmade town on land that comes from a seed: a meadow, a desert, a snowfield, and one where the tide comes and goes.
