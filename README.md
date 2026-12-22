@@ -18,6 +18,7 @@ A small 2D game engine for the browser, written in TypeScript. It draws with Web
 | ![The town with its lamps lit](media/game/town.webp) | ![The harbour and the old gate](media/game/harbour.webp) |
 | ![Swinging over the water in the dungeon](media/game/swing.webp) | ![Old Bramble, the first boss](media/game/bramble.webp) |
 | ![A desert town, the second island](media/game/parch.webp) | ![Hooking the boat over the reef](media/game/reef.webp) |
+| ![Hush, the town on the snow island](media/game/hush.webp) | ![The Frozen Bell, melting by firelight](media/game/bell.webp) |
 | ![The lighthouse at the end of the trail](media/game/lighthouse.webp) | ![The island on the map screen](media/game/map.webp) |
 
 ## Quick start

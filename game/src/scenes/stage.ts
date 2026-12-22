@@ -11,6 +11,7 @@ import { newIsle, store, type Isle, type Save } from "../save";
 import * as story from "../story/common";
 import { Speech, VIEW } from "../ui";
 import { TILE } from "../world/land";
+import { Dark, type Light } from "../world/dark";
 import type { Spot } from "../world/town";
 
 export type Travel = (run: Save) => void;
@@ -46,11 +47,16 @@ export abstract class Stage extends Scene {
     private saveIn = 6;
     protected near: { text: () => void; x: number; y: number } | null = null;
     protected song: Sequencer | null = null;
+    /** Seconds since the lantern last breathed fire, and where it was pointing. */
+    private flame = { t: 9, x: 0, y: 0, fx: 0, fy: 0, done: new Set<object>() };
+    private dark = new Dark();
+    private last = 0;
 
     constructor(name: string, protected art: Art, readonly run: Save, protected travel: Travel, w: number, h: number) {
         super(name);
         this.hero = new Hero(art.hero);
         this.hook = new Hook(art.cellar.anchor);
+        this.hero.slick = (x, y) => this.icy(x, y);
         this.camera = createCamera({ size: vec2(VIEW.w, VIEW.h), bounds: { pos: vec2(0, 0), size: vec2(w * TILE, h * TILE) } });
         Object.assign(this.hero, { hp: run.hp, maxHp: run.maxHp });
     }
@@ -75,6 +81,13 @@ export abstract class Stage extends Scene {
     }
     protected abstract note(): void;
     abstract solid(x: number, y: number): boolean;
+    /** Ice underfoot. */
+    protected icy(_x: number, _y: number) { return false; }
+    /** How dark it is here, 0 to 1, and what gives off light besides you. */
+    protected gloom() { return 0; }
+    protected lights(): Light[] { return []; }
+    /** The lantern's flame passed here. */
+    protected scorch(_x: number, _y: number) {}
 
     say(name: string, pages: string[], done?: () => void) {
         this.speech = new Speech(this.art.ui, name, pages, () => { this.speech = null; done?.(); this.save(); });
@@ -141,6 +154,13 @@ export abstract class Stage extends Scene {
         if (this.hook.busy) { h.hold(dt); return; }
         if (actionPressed("slash") && h.slash()) playSound(sfx.dash({ volume: 0.16 }));
         if (this.run.hook && actionPressed("hook") && h.free) { this.hook.fire(h); playSound(sfx.jump({ volume: 0.14 })); h.hold(0); return; }
+        if (this.run.lantern && this.flame.t > 0.55 && actionPressed("flame") && h.free) {
+            const [fx, fy] = STEP[h.dir];
+            Object.assign(this.flame, { t: 0, x: h.x, y: h.y, fx, fy });
+            this.flame.done.clear();
+            playSound(sfx.explosion({ volume: 0.13 }));
+        }
+        this.breathe(dt);
         h.guarding = !!this.run.mirror && actionDown("guard") && h.free;
         const stick = gamepadStick(0);
         const ix = Number(actionDown("right")) - Number(actionDown("left")) + (Math.abs(stick.x) > 0.2 ? stick.x : 0);
@@ -149,6 +169,26 @@ export abstract class Stage extends Scene {
         const last = this.trail[this.trail.length - 1];
         const gap = last ? Math.hypot(h.x - last.x, h.y - last.y) : 9;
         if (gap > 0.72) { this.trail.push({ x: h.x, y: h.y, a: last ? Math.atan2(h.y - last.y, h.x - last.x) : 0 }); if (this.trail.length > 70) this.trail.shift(); }
+    }
+
+    /** The flame reaches out about two tiles, and everything on the way feels it. */
+    private breathe(dt: number) {
+        const f = this.flame, h = this.hero;
+        f.t += dt;
+        if (f.t > 0.32) return;
+        const far = 0.6 + Math.min(1, f.t / 0.2) * 1.8;
+        for (let d = 0.6; d <= far; d += 0.3) this.scorch(f.x + f.fx * d, f.y + f.fy * d);
+        for (const s of [...this.foes]) {
+            const dx = s.x - f.x, dy = s.y - f.y, along = dx * f.fx + dy * f.fy, off = Math.abs(dx * f.fy - dy * f.fx);
+            if (s.under || f.done.has(s) || along < 0 || along > far + s.girth || off > 0.75 + s.girth * 0.5) continue;
+            f.done.add(s);
+            const was = s.burnt ? s.burnt(h.x, h.y) : s.hit(h.x, h.y);
+            this.burst(s.x, s.y - 0.5, 14, ["#e8743a", "rgba(243,191,74,0)"], 130);
+            if (was === "dead") this.fell(s);
+            else if (was === "strip") this.stripped(s);
+            if (was !== "clink") playSound(sfx.hit({ volume: 0.25 }));
+        }
+        for (const s of this.shots) if (!s.light && Math.hypot(s.x - f.x - f.fx * 1.4, s.y - f.y - f.fy * 1.4) < 1.1) s.t = 9;
     }
 
     /** Is this inside the sword's swing? */
@@ -317,7 +357,17 @@ export abstract class Stage extends Scene {
             else put(this.art.cellar.seed, s.x * TILE, s.y * TILE, { angle: this.clock * 9, rgb: s.back ? [1, 0.9, 0.5] : undefined });
         } });
         for (const s of this.scraps) list.push({ y: s.y, draw: () => put(s.s, s.x * TILE, s.y * TILE - s.z, { alpha: clamp((1.1 - s.t) * 3, 0, 1), angle: s.vx + s.t * 6 }) });
+        const f = this.flame;
+        if (f.t < 0.34) list.push({ y: h.y + (f.fy < 0 ? -0.05 : 0.05), draw: () => put(this.art.snow.puff[Math.min(3, Math.floor(f.t / 0.085))], (f.x + f.fx * 0.35) * TILE - Math.abs(f.fy) * 40, f.y * TILE - 15 + f.fy * 46, { angle: (f.fy * Math.PI) / 2, flip: f.fx < 0 }) });
         list.push({ y: h.y, draw: () => { if (h.dir === "up") this.hook.draw(h); h.draw(props.shadow, this.art.desert.shield); if (h.dir !== "up") this.hook.draw(h); } });
+    }
+    /** Lay the dark over everything, less what the lights reach. */
+    protected shade() {
+        const h = this.hero, own = this.run.lantern ? 4.4 : 2.1, dt = clamp(this.clock - this.last, 0, 0.05), f = this.flame;
+        this.last = this.clock;
+        const lights: Light[] = [{ x: h.x, y: h.y - 0.4, r: own }, ...this.lights()];
+        if (f.t < 0.4) lights.push({ x: f.x + f.fx * 1.6, y: f.y + f.fy * 1.6 - 0.4, r: 3.4 });
+        this.dark.draw(this.camera, this.gloom(), lights, dt, this.clock);
     }
     protected prompt() {
         if (!this.near || this.speech) return;
@@ -336,8 +386,9 @@ export abstract class Stage extends Scene {
             this.map.draw();
             return;
         }
-        put(ui.hearts[clamp(h.maxHp - 4, 0, ui.hearts.length - 1)], 12, 10);
-        for (let i = 0; i < h.maxHp; i++) put(i < h.hp ? props.heart : props.noHeart, 38 + i * 30, 39, { scale: h.hp === 1 && i === 0 ? 1 + Math.sin(this.clock * 9) * 0.08 : 1 });
+        // Two rows once there are more than eight.
+        for (let r = 0; r * 8 < h.maxHp; r++) put(ui.hearts[clamp(h.maxHp - r * 8, 1, 8) - 1], 12, 10 + r * 40);
+        for (let i = 0; i < h.maxHp; i++) put(i < h.hp ? props.heart : props.noHeart, 38 + (i % 8) * 30, 39 + Math.floor(i / 8) * 40, { scale: h.hp === 1 && i === 0 ? 1 + Math.sin(this.clock * 9) * 0.08 : 1 });
         this.panel();
         this.speech?.draw(props, this.clock);
     }

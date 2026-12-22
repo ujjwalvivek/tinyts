@@ -29,6 +29,7 @@ for (let seed = 1; seed <= count; seed++) for (const [isle, TOWN] of TOWNS.entri
     if (land.chests.length < 4 || land.chests.some((c) => !near(c, 0.5))) wrong.push(`chests: ${land.chests.length} of 4`);
     if (land.slimes.length < 12 || land.slimes.some((c) => !near(c, 0.5))) wrong.push(`slimes: ${land.slimes.length}`);
     if (isle === 1 && (land.stones.length < 3 || land.stones.some((c) => !near({ x: c.x, y: c.y + 0.8 }, 0.5)))) wrong.push("a mirror nobody can turn");
+    if (isle === 2 && (land.stones.length < 4 || land.stones.some((c) => !near({ x: c.x, y: c.y + 0.8 }, 0.5)))) wrong.push("a brazier nobody can light");
     if (!isle) wrong.push(...checkSea(makeSea(seed)));
     if (land.height(at(TOWN.boat).x, at(TOWN.boat).y) > 0) wrong.push("the boat is on land");
     if (wrong.length) { bad++; console.log(`island ${isle + 1}, seed ${seed}: ${wrong.join(", ")}`); }

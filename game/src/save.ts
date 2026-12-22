@@ -8,9 +8,11 @@ export interface Isle {
     chests: boolean[];
     chart: string;
     deep?: Deep;
-    /** Which way each standing mirror faces, and the mirages you've been fooled by. */
+    /** Which way each standing mirror faces, and the mirages you've been fooled by, or the frozen chests you've thawed. */
     turns?: number[];
     fooled?: number[];
+    /** Braziers lit on the snow. */
+    fires?: number[];
 }
 export interface Save {
     v: 2;
@@ -23,6 +25,7 @@ export interface Save {
     place: "island" | "cellar" | "sea";
     hook?: boolean;
     mirror?: boolean;
+    lantern?: boolean;
     isles: Isle[];
     /** Where the boat is, how much of the sea you've seen, and the bottles you've picked up. */
     sea?: { x: number; y: number; chart: string; bottles: number[] };

@@ -11,4 +11,5 @@ export const BOTTLES = [
     ["\"If you're going to follow me, bring a coat. It gets worse before it gets drier. K.\""],
 ];
 export const ALL_BOTTLES = ["That's all four. The empties make a surprisingly good float. You can take one more hit."];
-export const NAMES = ["Harbour town", "Parch"];
+export const NAMES = ["Harbour town", "Parch", "Hush"];
+export const PACK_ICE = ["Pack ice. That's not a coastline, that's just the sea having given up.", "We'd need to set fire to the front of the boat to get through that. And I'd want to be asked nicely."];

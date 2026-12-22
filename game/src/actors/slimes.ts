@@ -4,6 +4,7 @@ import { slime as drawSlime, SLIME_FEET, SLIME_POSES } from "../art/slime";
 import { TILE } from "../world/land";
 import { slide } from "./hero";
 
+export type SlimeArt = Record<Mood, Sprite>;
 type Mood = keyof typeof SLIME_POSES;
 export function makeSlimeArt(s: Sheet) {
     const out = {} as Record<Mood, Sprite>;
@@ -37,6 +38,8 @@ export interface Foe {
     hit(fromX: number, fromY: number): "dead" | "hurt" | "clink";
     /** Caught by the hook: come along, or lose something, or shrug it off. */
     hooked(fromX: number, fromY: number): "come" | "strip" | "stun";
+    /** Caught in the lantern's flame. Without this it's the same as the sword. */
+    burnt?(fromX: number, fromY: number): "dead" | "hurt" | "strip" | "clink";
     draw(shadow: Sprite, ink: number, clock: number): void;
 }
 
@@ -93,14 +96,14 @@ export class Slime implements Foe {
         }
     }
 
-    hooked() {
+    hooked(): "come" | "strip" | "stun" {
         this.mood = "hurt";
         this.vx = this.vy = 0;
         this.t = 0.5;
-        return this.big ? "stun" as const : "come" as const;
+        return this.big ? "stun" : "come";
     }
 
-    hit(fromX: number, fromY: number) {
+    hit(fromX: number, fromY: number): "dead" | "hurt" | "clink" {
         const d = Math.hypot(this.x - fromX, this.y - fromY) || 1;
         const v = this.big ? 6 : 10;
         this.vx = ((this.x - fromX) / d) * v;
@@ -109,7 +112,7 @@ export class Slime implements Foe {
         this.mood = "hurt";
         this.t = 0.26;
         this.flash = 0.09;
-        return this.hp <= 0 ? "dead" as const : "hurt" as const;
+        return this.hp <= 0 ? "dead" : "hurt";
     }
 
     draw(shadow: Sprite, ink: number, clock: number) {

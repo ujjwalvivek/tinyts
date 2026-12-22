@@ -35,9 +35,11 @@ export interface Land {
     lighthouse: Spot;
     chests: Spot[];
     slimes: (Spot & { big: boolean })[];
-    /** Mirrors standing in the open, in the order the light visits them. */
+    /** Above 0 is frozen water, and there's no stopping on it. */
+    ice: (x: number, y: number) => number;
+    /** Mirrors standing in the open, in the order the light visits them. On the snow, cold fires. */
     stones: Spot[];
-    /** Chests that aren't there. */
+    /** Chests that aren't there. On the snow, chests frozen solid. */
     mirages: Spot[];
 }
 
@@ -66,6 +68,16 @@ function toSegment(px: number, py: number, [ax, ay]: Pt, [bx, by]: Pt) {
     const dx = bx - ax, dy = by - ay;
     const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
     return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+
+/** Average each value with its neighbours, a few times over. Noise likes to run along its own grid, and this takes the corners off. */
+function round(a: Float32Array, r: number) {
+    for (let pass = 0; pass < 3; pass++) for (const [n, m, s, t] of [[GH, GW, GW, 1], [GW, GH, 1, GW]]) for (let j = 0; j < n; j++) {
+        const line = Array.from({ length: m }, (_, i) => a[j * s + i * t]), at = (i: number) => line[clamp(i, 0, m - 1)];
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += at(i);
+        for (let i = 0; i < m; i++) { a[j * s + i * t] = sum / (r * 2 + 1); sum += at(i + r + 1) - at(i - r); }
+    }
 }
 
 /** Steps from a start over open ground, on a half-tile grid. -1 is unreachable. */
@@ -291,6 +303,17 @@ function attempt(seed: number, isle: number): Land | null {
     }
     const path = reader(pathAt);
 
+    // Ponds, frozen right through.
+    const iceAt = new Float32Array(GW * GH).fill(-1);
+    if (isle === 2) for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+        const x = i / Q, y = j / Q, k = j * GW + i, far = Math.max(town.x - x, x - town.x - TOWN.w, town.y - 1 - y, y - town.y - TOWN.h);
+        iceAt[k] = Math.min((fractalNoise2D((x + y * 0.6) / 10, (y - x * 0.6) / 10, 2, 2, 0.5, seed + 55) - 0.51) * 9, (height[k] - 0.085) * 14, (-0.9 - hillAt[k]) * 0.7, (pathAt[k] - 0.5) * 0.7, (far - noise2D(x / 5, y / 5, 57) * 7) * 0.3, Math.hypot(x - lighthouse.x, y - lighthouse.y) * 0.3 - 1.2,
+            // Clear of the cliffs' feet too.
+            (-0.5 - Math.max(hill(x, y - 0.9), hill(x, y - 1.8))) * 0.7);
+    }
+    if (isle === 2) round(iceAt, 5);
+    const ice = reader(iceAt);
+
     // Woods, bushes and rocks, clear of paths and doors.
     const rng = createRng(seed + 77);
     const things: Thing[] = [];
@@ -300,7 +323,7 @@ function attempt(seed: number, isle: number): Land | null {
     const inTown = (x: number, y: number) => across(TOWN, x - town.x) > -1 && across(TOWN, x - town.x) < 21 && y > town.y && y < town.y + TOWN.h;
     const place = (kind: ThingKind, x: number, y: number, r: number) => {
         const hy = hill(x, y);
-        if (h(x, y) < 0.07 || h(x, y + 0.7) < 0.05 || (hy > -0.3 && hy < 0.6) || cliff(x, y) || cliff(x, y + 0.4) || path(x, y) < r * 0.7) return;
+        if (h(x, y) < 0.07 || h(x, y + 0.7) < 0.05 || (hy > -0.3 && hy < 0.6) || cliff(x, y) || cliff(x, y + 0.4) || path(x, y) < r * 0.7 || ice(x, y) > -0.25) return;
         if (x > garden.x0 - r && x < garden.x1 + r && y > garden.y0 - 0.6 && y < garden.y1 + r * 2.6) return;
         if (keep.some(([p, q]) => Math.hypot(x - p.x, y - p.y) < q + r * 0.5)) return;
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
@@ -311,7 +334,7 @@ function attempt(seed: number, isle: number): Land | null {
         const k = key(x, y);
         buckets.set(k, [...(buckets.get(k) ?? []), t]);
     };
-    const dry = isle === 1 ? 0.07 : 0;
+    const dry = [0, 0.07, 0.01][isle];
     for (let i = 0; i < 15000; i++) {
         const x = rng.range(2, W - 2), y = rng.range(2, H - 2);
         const wood = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 21);
@@ -344,22 +367,35 @@ function attempt(seed: number, isle: number): Land | null {
             }
         return out;
     };
-    const clear = (p: Spot) => [[-1, 0], [1, 0], [0, 1], [0, -1], [-1, 1], [1, 1]].every(([x, y]) => !grid(p.x + x, p.y + y)) && !things.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.4);
-    const chests = spread(4, 22, [lighthouse, start], (p) => path(p.x, p.y) > 2.5);
+    const clear = (p: Spot) => ice(p.x, p.y) < -0.3 && [[-1, 0], [1, 0], [0, 1], [0, -1], [-1, 1], [1, 1]].every(([x, y]) => !grid(p.x + x, p.y + y)) && !things.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.4);
+    const chests = spread(4, 22, [lighthouse, start], (p) => path(p.x, p.y) > 2.5 && ice(p.x, p.y) < -0.3);
     const door = Math.round(lighthouse.y * 2 + 1) * NW + Math.round(lighthouse.x * 2);
     if (reach[door] < 90 || chests.length < 4 || open.length < 2500) return null;
     const near = here({ x: across(TOWN, 25), y: 8 });
     const slimes = [near, here({ x: across(TOWN, 23.6), y: 9.1 })].filter((p) => !blocked(p.x, p.y, grid)).concat(spread(15, 9, [near, ...chests], () => true)).map((p, i) => ({ ...p, big: i > 3 && i % 4 === 0 }));
     let stones: Spot[] = [], mirages: Spot[] = [];
-    if (isle === 1) {
+    if (isle) {
         const taken = [lighthouse, start, ...chests];
-        stones = spread(3, 20, taken, (p) => clear(p) && path(p.x, p.y) > 1.6);
-        if (stones.length < 3) return null;
-        // The light takes the short way round.
-        const from = here(TOWN.square), far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
-        const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((o) => o.map((i) => stones[i]));
-        const cost = (o: Spot[]) => far(from, o[0]) + far(o[0], o[1]) + far(o[1], o[2]) + far(o[2], gate);
-        stones = orders.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+        stones = spread(isle + 2, isle === 1 ? 20 : 17, taken, (p) => clear(p) && path(p.x, p.y) > 1.6);
+        if (stones.length < isle + 2) return null;
+        if (isle === 2) {
+            // A burning stick lasts so long, so no fire may be far from the one before.
+            const left = [...stones], order: Spot[] = [];
+            for (let at = start; left.length; at = { x: Math.round(at.x * 2) / 2, y: Math.round(at.y * 2) / 2 + 1 }) {
+                const steps = walk(at, grid), n = (p: Spot) => { const k = steps[Math.round((p.y + 1) * 2) * NW + Math.round(p.x * 2)]; return k < 0 ? 9e9 : k; };
+                left.sort((a, b) => n(a) - n(b));
+                if (n(left[0]) > 150) return null;
+                order.push((at = left.shift()!));
+            }
+            stones = order;
+        }
+        if (isle === 1) {
+            // The light takes the short way round.
+            const from = here(TOWN.square), far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
+            const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((o) => o.map((i) => stones[i]));
+            const cost = (o: Spot[]) => far(from, o[0]) + far(o[0], o[1]) + far(o[1], o[2]) + far(o[2], gate);
+            stones = orders.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+        }
         for (const s of stones) for (let j = Math.ceil((s.y - 0.4) * Q); j <= (s.y + 0.1) * Q; j++) for (let i = Math.ceil((s.x - 0.5) * Q); i <= (s.x + 0.5) * Q; i++) bits[j * GW + i] = 1;
         // A mirror in a narrow place can shut something in. Try another island if so.
         const again = walk(start, grid), open = (p: Spot) => again[Math.round(p.y * 2) * NW + Math.round(p.x * 2)] >= 0;
@@ -370,9 +406,9 @@ function attempt(seed: number, isle: number): Land | null {
     const tufts: Land["tufts"] = [], waves: Land["waves"] = [];
     for (let i = 0; i < 7000; i++) {
         const x = rng.range(1, W - 1), y = rng.range(1, H - 1), q = h(x, y), v = rng.int(0, 9);
-        if (q > 0.06 && path(x, y) > 0.25 && !cliff(x, y) && Math.abs(hill(x, y)) > 0.2 && !grid(x, y)) tufts.push({ x, y, v });
+        if (q > 0.06 && ice(x, y) < 0 && path(x, y) > 0.25 && !cliff(x, y) && Math.abs(hill(x, y)) > 0.2 && !grid(x, y)) tufts.push({ x, y, v });
         else if (q < -0.035 && q > -0.3 && i % 5 === 0 && !onPier(x, y) && h(x - 0.6, y) < -0.03 && h(x + 0.6, y) < -0.03) waves.push({ x, y, v });
     }
     things.sort((a, b) => a.y - b.y);
-    return { seed, isle, plan: TOWN, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes, stones, mirages };
+    return { seed, isle, plan: TOWN, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes, ice, stones, mirages };
 }

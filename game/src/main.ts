@@ -9,12 +9,15 @@ import { Sheet, type Sprite } from "./art/sheet";
 import { makeCellar } from "./art/cellar";
 import { camel, desertLook, makeDesert } from "./art/desert";
 import { makeSea } from "./art/sea";
+import { makeSnow, penguin, snowLook } from "./art/snow";
 import { load, newSave, type Save } from "./save";
 import { Cellar } from "./scenes/cellar";
 import { Temple } from "./scenes/temple";
 import { Desert } from "./scenes/desert";
 import { Meadow } from "./scenes/meadow";
 import { Sea } from "./scenes/sea";
+import { Snow } from "./scenes/snow";
+import { Halls } from "./scenes/halls";
 import { Stage } from "./scenes/stage";
 import { Title } from "./scenes/title";
 import { TOWNS } from "./world/town";
@@ -27,13 +30,13 @@ function makeArt() {
     const hero = makeHeroArt(people);
     const slime = makeSlimeArt(people);
     const folk: Record<string, Record<Facing, Sprite[]>> = {};
-    for (const who of [...Object.keys(FOLK), "gerald"]) {
+    for (const who of [...Object.keys(FOLK), "gerald", "pim"]) {
         const all = (folk[who] = {} as Record<Facing, Sprite[]>);
-        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => (who === "gerald" ? (steady(b), camel(g, f, b)) : person(g, FOLK[who], f, { breath: b }, b + 60))));
+        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => (who === "gerald" ? (steady(b), camel(g, f, b)) : who === "pim" ? (steady(b), penguin(g, f, b)) : person(g, FOLK[who], f, { breath: b }, b + 60))));
     }
     const props = makeProps(things);
-    const looks = [props, desertLook(new Sheet(), TOWNS[1].houses)];
-    return { hero, slime, folk, props, looks, desert: makeDesert(new Sheet()), sea: makeSea(new Sheet()), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
+    const looks = [props, desertLook(new Sheet(), TOWNS[1].houses), snowLook(new Sheet(), TOWNS[2].houses)];
+    return { hero, slime, folk, props, looks, desert: makeDesert(new Sheet()), snow: makeSnow(new Sheet()), sea: makeSea(new Sheet()), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
 }
 export type Art = ReturnType<typeof makeArt>;
 
@@ -57,6 +60,7 @@ bindAction("down", ["ArrowDown", "KeyS", "Gamepad13"]);
 bindAction("slash", ["Space", "KeyJ", "Gamepad2"]);
 bindAction("hook", ["KeyK", "KeyX", "Gamepad1"]);
 bindAction("guard", ["KeyL", "KeyC", "ShiftLeft", "Gamepad4", "Gamepad5"]);
+bindAction("flame", ["KeyI", "KeyV", "Gamepad6", "Gamepad7"]);
 bindAction("act", ["KeyE", "Enter", "Gamepad0"]);
 bindAction("map", ["KeyM", "Tab", "Gamepad3"]);
 addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Hook", keys: "KeyK" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
@@ -65,7 +69,7 @@ addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", button
 const asked = Number(new URLSearchParams(location.search).get("sea")) || null;
 const saved = load();
 const go = (run: Save) => {
-    const scene = run.place === "sea" ? new Sea(art, run, go) : run.place === "cellar" ? new [Cellar, Temple][run.isle](art, run, go) : new [Meadow, Desert][run.isle](art, run, go);
+    const scene = run.place === "sea" ? new Sea(art, run, go) : run.place === "cellar" ? new [Cellar, Temple, Halls][run.isle](art, run, go) : new [Meadow, Desert, Snow][run.isle](art, run, go);
     scenes.replace(scene);
     // For checks and screenshots: open the page with ?debug.
     if (location.search.includes("debug")) Object.assign(globalThis, { play: scene, drawn: getRendererStats });

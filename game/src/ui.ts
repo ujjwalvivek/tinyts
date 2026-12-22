@@ -19,7 +19,7 @@ export function makeUi(s: Sheet) {
         title: new Hand(46, 5.2),
         small: new Hand(10.5, 1.6),
         speech: paper(s, 640, 112),
-        hearts: [4, 5, 6, 7, 8].map((n) => paper(s, 22 + n * 30, 44)),
+        hearts: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => paper(s, 22 + n * 30, 44)),
         oil: paper(s, 96, 44),
         tools: paper(s, 146, 44),
         note: paper(s, 250, 40),
@@ -85,7 +85,7 @@ export class MapScreen {
         for (const t of land.things) if (t.kind === "tree" && chart.knows(t)) {
             g.fillStyle = INK;
             g.beginPath(); g.arc(t.x * k, t.y * k - 2, 3, 0, 7); g.fill();
-            g.fillStyle = t.v === 7 ? "#d3893f" : "#7da35a";
+            g.fillStyle = land.isle === 2 ? "#dfe9ea" : t.v === 7 ? "#d3893f" : "#7da35a";
             g.beginPath(); g.arc(t.x * k, t.y * k - 2, 2.1, 0, 7); g.fill();
         }
         this.seen = chart.seen((x, y) => land.height(x, y) > 0);
@@ -103,7 +103,7 @@ export class MapScreen {
         const [hx, hy] = at(hero);
         put(props.mark, hx, hy - 3 - Math.abs(Math.sin(clock * 4)) * 5);
         put(ui.compass, 96, 400);
-        ui.bold.draw(["Meadow", "Desert"][land.isle], 34, 40, RED);
+        ui.bold.draw(["Meadow", "Desert", "Snow"][land.isle], 34, 40, RED);
         ui.text.draw("island", 34, 66, INK);
         ui.text.draw(`${Math.round(this.seen * 100)}% charted`, 34, 106, INK);
         ui.small.draw(`Sea no. ${land.seed}`, 34, 134, INK);
@@ -124,15 +124,15 @@ export class CellarMap {
             for (const d of plan.doors) {
                 if (!seen(d.a) && !seen(d.b)) continue;
                 const up = d.side === "n" || d.side === "s", [w, h] = up ? [1, 2.4] : [2, 1];
-                const shut = (d.gate === "lock" || d.gate === "boss") && !deep.opened.includes(d.id) || (d.gate === "bars" && !deep.plate) || (d.gate === "sun" && !deep.lit?.includes(d.a));
-                shape(g, [[(d.x - w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y + h) * k], [(d.x - w) * k, (d.y + h) * k]], shut ? (d.gate === "boss" ? "#6d8f5a" : "#f3bf4a") : "#d8cbb2", 1.8, 1, 0);
+                const shut = (d.gate === "lock" || d.gate === "boss" || d.gate === "ice") && !deep.opened.includes(d.id) || (d.gate === "bars" && !deep.plate) || (d.gate === "sun" && !deep.lit?.includes(d.a));
+                shape(g, [[(d.x - w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y + h) * k], [(d.x - w) * k, (d.y + h) * k]], shut ? (d.gate === "boss" ? "#6d8f5a" : d.gate === "ice" ? "#b9dbe6" : "#f3bf4a") : "#d8cbb2", 1.8, 1, 0);
             }
             for (const r of plan.rooms) {
                 if (!seen(r.id)) continue;
                 const [x0, y0, x1, y1] = [r.x * k, r.y * k, (r.x + r.w) * k, (r.y + r.h) * k];
                 shape(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "#d8cbb2", 2.6, 1, 0);
                 hatch(g, x0 + 4, y1 + 3, x1 - x0, 6, 12, 1.1);
-                for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (plan.tile(r.x + x, r.y + y) === 2) { g.fillStyle = "#7ab2ba"; g.fillRect((r.x + x) * k, (r.y + y) * k, k + 0.5, k + 0.5); }
+                for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (plan.tile(r.x + x, r.y + y) > 1) { g.fillStyle = plan.tile(r.x + x, r.y + y) === 2 ? "#7ab2ba" : "#c3dfe8"; g.fillRect((r.x + x) * k, (r.y + y) * k, k + 0.5, k + 0.5); }
                 pen(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 2.4, INK, true);
             }
         });

@@ -2,6 +2,7 @@ import { actionPressed, clamp, music, playSound, rand, renderParticles, sfx, typ
 import type { Boss } from "../actors/boss";
 import { Crab, Thistle } from "../actors/cellarfoes";
 import { Eye, Scarab, Scorpion } from "../actors/desertfoes";
+import { Frostling, Moth, Snowman } from "../actors/snowfoes";
 import { STEP } from "../actors/hero";
 import type { Catch } from "../actors/hook";
 import { Slime, type Foe } from "../actors/slimes";
@@ -13,7 +14,8 @@ import * as words from "../story/common";
 import type { DungeonWords } from "../story/common";
 import { CellarMap, VIEW } from "../ui";
 import { CellarFloor } from "../world/cellar";
-import { DH, DW, doorLine, inDoor, makeDungeon, WALL, WATER, type Door, type Dungeon, type FoeKind, type Room, type Side } from "../world/dungeon";
+import type { Light } from "../world/dark";
+import { DH, DW, doorLine, ICE, inDoor, makeDungeon, WALL, WATER, type Door, type Dungeon, type FoeKind, type Room, type Side } from "../world/dungeon";
 import { Chart } from "../world/explore";
 import { solved, trace, type Beam, type Statue, type Way } from "../world/light";
 import { TILE } from "../world/land";
@@ -21,6 +23,9 @@ import type { Spot } from "../world/town";
 import { GOLD, ray, Stage, type Travel } from "./stage";
 
 const WAY: Record<string, Way> = { right: 0, down: 1, left: 2, up: 3 };
+
+/** How long a torch burns, in seconds. */
+const BURN = 13;
 
 /** A dungeon: rooms that ink in as you enter them, keys, locks, puzzles and a boss. */
 export abstract class Under extends Stage {
@@ -44,6 +49,8 @@ export abstract class Under extends Stage {
     private statues: Statue[] = [];
     private beams: Beam[] = [];
     private shining = 0;
+    /** How long each torch in here has left. */
+    private fires: number[] = [];
     private keepers: Spot | null = null;
     /** What the hook is bringing you. */
     private hauled: Spot | null = null;
@@ -104,15 +111,19 @@ export abstract class Under extends Stage {
         const leans = this.deep.leans?.[r.id];
         this.statues = (r.light?.statues ?? []).map((s, i) => ({ ...s, lean: leans === undefined ? s.lean : ((leans >> i) & 1) as 0 | 1 }));
         this.shining = 0;
+        this.fires = (r.fires ?? []).map(() => 0);
     }
 
     private foe(kind: FoeKind, x: number, y: number): Foe {
-        const { cellar, desert, slime } = this.art;
+        const { cellar, desert, slime, snow } = this.art;
         if (kind === "thistle") return new Thistle(cellar.thistle, x, y);
         if (kind === "crab") return new Crab(cellar, x, y);
         if (kind === "scorpion") return new Scorpion(desert.scorpion, x, y);
         if (kind === "eye") return new Eye(desert.eye, x, y);
         if (kind === "scarab") return new Scarab(desert.scarab, x, y);
+        if (kind === "snowman") return new Snowman(snow.snowman, x, y);
+        if (kind === "frostling") return new Frostling(slime, snow.shell, x, y);
+        if (kind === "moth") return new Moth(snow.moth, x, y);
         return new Slime(slime, x, y, kind === "big");
     }
 
@@ -121,7 +132,7 @@ export abstract class Under extends Stage {
     /** The room's doors drop while there's a fight on. */
     private locked = false;
     private shut(d: Door) {
-        if (d.gate === "lock" || d.gate === "boss") { if (!this.deep.opened.includes(d.id)) return true; }
+        if (d.gate === "lock" || d.gate === "boss" || d.gate === "ice") { if (!this.deep.opened.includes(d.id)) return true; }
         if (d.gate === "bars" && !this.deep.plate) return true;
         if (d.gate === "sun" && !this.deep.lit?.includes(d.a)) return true;
         return this.locked && (d.a === this.here.id || d.b === this.here.id);
@@ -130,15 +141,49 @@ export abstract class Under extends Stage {
         const t = this.plan.tile(x, y);
         return t === WALL || t === WATER || this.block(x, y);
     }
+    /** With the boss gone its puddles have thawed enough to stand on. */
+    protected icy(x: number, y: number) { return this.plan.tile(x, y) === ICE && !(this.here.role === "boss" && this.boss.mood === "gone"); }
+    protected gloom() { const r = this.here; return r.dark && !this.deep.lit?.includes(r.id) && !(r.role === "boss" && this.boss.mood === "gone") ? 1 : 0; }
+    protected lights(): Light[] {
+        const r = this.here, out: Light[] = [];
+        this.fires.forEach((t, i) => { if (t > 0) out.push({ x: r.fires![i].x, y: r.fires![i].y - 0.8, r: 4.2 * clamp(t / 2, 0.4, 1) }); });
+        if (r.role === "boss") out.push(...(this.boss.lights?.() ?? []));
+        // Moths carry a little light about with them, mostly yours.
+        for (const f of this.foes) if (f instanceof Moth) out.push({ x: f.x, y: f.y - 0.9, r: 1.1 });
+        return out;
+    }
+    /** Torches catch, ice goes, and pots don't care for it either. */
+    protected scorch(x: number, y: number) {
+        const r = this.here, { plan, deep } = this;
+        r.fires?.forEach((f, i) => {
+            if (deep.lit?.includes(r.id) || Math.hypot(f.x - x, f.y - y) > 0.8) return;
+            if (this.fires[i] < BURN - 1) { playSound(sfx.powerup({ volume: 0.18 })); this.burst(f.x, f.y - 1, 12, GOLD, 90); }
+            this.fires[i] = BURN;
+        });
+        if (r.role === "boss" && this.boss.burn?.(x, y)) { playSound(sfx.powerup({ volume: 0.18 })); this.burst(x, y - 0.8, 12, GOLD, 90); }
+        for (const s in r.doors) {
+            const d = plan.doors[r.doors[s as Side]!], at = { x: d.x, y: doorLine(d) };
+            if (d.gate !== "ice" || deep.opened.includes(d.id) || Math.hypot(at.x - x, at.y - y) > 1.2) continue;
+            deep.opened.push(d.id);
+            playSound(sfx.explosion({ volume: 0.25 }));
+            this.camera.shake(4);
+            this.burst(at.x, at.y - 0.5, 26, ["#dff0f5", "rgba(185,219,230,0)"], 160);
+            this.scatter(at, this.art.snow.chip, 0);
+            this.save();
+        }
+        for (const p of [...this.pots]) if (Math.hypot(p.x - x, p.y - y) < 0.5) this.smash(p);
+    }
     /** Things that stand on the floor, and closed doors. */
     private block(x: number, y: number) {
         const { plan } = this, on = (p: Spot | null, r: number) => !!p && Math.abs(x - p.x) < r && Math.abs(y - p.y) < r;
         for (const p of plan.posts) if (on(p, 0.36)) return true;
         for (const p of this.pots) if (on(p, 0.38)) return true;
+        for (const p of plan.boulders) if (on(p, 0.5)) return true;
         const r = this.here;
         if (r.prize && !r.prize.loose && this.shown(r) && on(r.prize, 0.42)) return true;
         if (!this.deep.plate && on(this.crate, 0.48)) return true;
         if (r.light) for (const q of [...r.light.lamps, ...r.light.suns, ...r.light.statues]) if (on(q, 0.42)) return true;
+        if (r.fires) for (const q of r.fires) if (on(q, 0.34)) return true;
         if (r.role === "boss" && this.boss.solid(x, y)) return true;
         for (const s in r.doors) { const d = plan.doors[r.doors[s as Side]!]; if (this.shut(d) && inDoor(d, x, y)) return true; }
         return false;
@@ -150,6 +195,8 @@ export abstract class Under extends Stage {
 
     private look() {
         this.near = null;
+        // No reaching for things on the way past.
+        if (this.hero.glide) return;
         const { plan, deep } = this, r = this.here;
         if (r.prize && !r.prize.loose && !deep.got.includes(r.id) && this.shown(r)) this.offer(r.prize, 1.4, 1.5, () => this.take(r));
         if (r.note) this.offer({ x: r.note.x, y: r.note.y + 0.2 }, 1.2, 1.8, () => this.say("", this.words.notes[r.note!.n]));
@@ -169,6 +216,7 @@ export abstract class Under extends Stage {
         }));
         for (const s in r.doors) {
             const d = plan.doors[r.doors[s as Side]!];
+            if (d.gate === "ice" && !deep.opened.includes(d.id)) this.offer({ x: d.x, y: doorLine(d) }, 1.5, 1.7, () => this.say("", this.run.lantern ? words.ICE_WARM : words.ICE_DOOR));
             if ((d.gate !== "lock" && d.gate !== "boss") || deep.opened.includes(d.id)) continue;
             const p = { x: d.x, y: doorLine(d) + (d.gate === "lock" && (d.side === "e" || d.side === "w") ? 0.3 : 0) };
             this.offer(p, 1.7, 1.7, () => {
@@ -190,7 +238,7 @@ export abstract class Under extends Stage {
         this.burst(x, y - 0.8, 16, GOLD, 90);
         if (kind === "key") this.deep.keys++;
         if (kind === "bosskey") this.deep.bosskey = true;
-        if (kind === "hook" || kind === "mirror") { this.run[kind] = true; this.cheer(); }
+        if (kind === "hook" || kind === "mirror" || kind === "lantern") { this.run[kind] = true; this.cheer(); }
         if (kind === "heart") { this.hero.maxHp++; this.hero.hp = this.hero.maxHp; }
         this.say("", this.words.prize[kind]);
     }
@@ -238,7 +286,7 @@ export abstract class Under extends Stage {
     }
     protected stripped(s: Foe) {
         const dx = this.hero.x - s.x, dy = this.hero.y - s.y, d = Math.hypot(dx, dy) || 1;
-        this.pans.push({ x: s.x, y: s.y, t: 0, vx: (dx / d) * 5 - dy / d, vy: (dy / d) * 5 + dx / d, s: s instanceof Scarab ? this.art.desert.scarab.ball : this.art.cellar.pan });
+        this.pans.push({ x: s.x, y: s.y, t: 0, vx: (dx / d) * 5 - dy / d, vy: (dy / d) * 5 + dx / d, s: s instanceof Scarab ? this.art.desert.scarab.ball : s instanceof Snowman ? this.art.snow.snowman.nose : s instanceof Frostling ? this.art.snow.chip[0] : this.art.cellar.pan });
         playSound(sfx.coin({ volume: 0.25 }));
     }
 
@@ -327,6 +375,7 @@ export abstract class Under extends Stage {
         });
         if (r.role === "boss") for (const s of [...this.shots]) if (s.back && this.boss.solid(s.x, s.y)) { this.shots.splice(this.shots.indexOf(s), 1); this.burst(s.x, s.y, 10, GOLD, 120); this.boss.struck?.(); }
         this.shine(dt);
+        this.torches(dt);
         if (r.foes.length && !this.foes.length && !this.deep.cleared.includes(r.id)) {
             this.deep.cleared.push(r.id);
             if (r.fight) { music.levelUp({ volume: 0.25 }).play(); if (r.prize) this.burst(r.prize.x, r.prize.y - 0.6, 20, GOLD, 110); }
@@ -337,10 +386,24 @@ export abstract class Under extends Stage {
     }
 
     protected stops(x: number, y: number) {
-        const { light } = this.here;
-        return this.plan.tile(x, y) === WALL || this.plan.posts.some((p) => Math.hypot(p.x - x, p.y - y) < 0.4) || !!light && [...light.lamps, ...light.suns, ...light.statues].some((p) => Math.hypot(p.x - x, p.y - y) < 0.4);
+        const { light, fires } = this.here;
+        return !!fires?.some((p) => Math.hypot(p.x - x, p.y - y) < 0.4) || this.plan.tile(x, y) === WALL || this.plan.posts.some((p) => Math.hypot(p.x - x, p.y - y) < 0.4) || !!light && [...light.lamps, ...light.suns, ...light.statues].some((p) => Math.hypot(p.x - x, p.y - y) < 0.4);
     }
 
+    /** All of them at once, or none of it counts. */
+    private torches(dt: number) {
+        const r = this.here;
+        if (!r.fires || this.deep.lit?.includes(r.id)) return;
+        const was = this.fires.filter((t) => t > 0).length;
+        this.fires = this.fires.map((t) => Math.max(0, t - dt));
+        if (this.fires.filter((t) => t > 0).length < was) playSound(sfx.land({ volume: 0.12 }));
+        if (this.fires.some((t) => t <= 0)) return;
+        (this.deep.lit ??= []).push(r.id);
+        music.levelUp({ volume: 0.25 }).play();
+        this.camera.shake(5);
+        for (const q of r.fires) this.burst(q.x, q.y - 1, 26, GOLD, 170);
+        this.save();
+    }
     /** Follow the light round the room, and open the way on when it gets home. */
     private shine(dt: number) {
         const r = this.here, h = this.hero;
@@ -392,13 +455,18 @@ export abstract class Under extends Stage {
         for (const d of plan.doors) {
             const side = d.side === "e" || d.side === "w", mine = this.locked && (d.a === this.here.id || d.b === this.here.id);
             if (!this.shut(d)) continue;
+            if (d.gate === "ice" && !deep.opened.includes(d.id)) {
+                const v = [plan.rooms[d.a], plan.rooms[d.b]].some((r) => deep.seen.includes(r.id)) ? 1 : 0;
+                stand({ x: d.x, y: side ? d.y + 0.9 : doorLine(d) + 0.5 }, side ? this.art.snow.slab : this.art.snow.block, { alpha: v });
+                continue;
+            }
             const kind = mine && (d.gate !== "lock" || deep.opened.includes(d.id)) && !(d.gate === "boss" && !deep.opened.includes(d.id)) ? "bars" : d.gate === "bars" || d.gate === "sun" ? "bars" : d.gate === "boss" ? "boss" : "lock";
             // A door shows as soon as either of its rooms does.
             const near = [plan.rooms[d.a], plan.rooms[d.b]].some((r) => deep.seen.includes(r.id)) ? 1 : 0;
             if (side) stand({ x: d.x, y: d.y + 0.9 }, cellar.edges[kind === "boss" ? "lock" : kind], { alpha: near });
             else stand({ x: d.x, y: doorLine(d) + 0.5 }, cellar.doors[kind], { alpha: near });
         }
-        for (const r of plan.rooms) if (deep.seen.includes(r.id)) for (const x of r.role === "boss" ? [5, 9, 15, 19] : [2, 13]) {
+        for (const r of plan.rooms) if (deep.seen.includes(r.id) && !r.dark) for (const x of r.role === "boss" ? [5, 9, 15, 19] : [2, 13]) {
             if (plan.tile(r.x + x + 0.5, r.y - 0.5) === WALL && plan.tile(r.x + x + 0.5, r.y + 0.5) !== WALL) stand({ x: r.x + x + 0.5, y: r.y - 0.1 }, cellar.torch[Math.floor(clock * 6 + x) % 2]);
         }
         for (const r of plan.rooms) if (r.light) {
@@ -409,7 +477,12 @@ export abstract class Under extends Stage {
             const leans = deep.leans?.[r.id];
             (r === this.here ? this.statues : r.light.statues).forEach((q, i) => stand({ x: q.x, y: q.y + 0.25 }, desert.statue[(r === this.here || leans === undefined ? q.lean : (leans >> i) & 1) ? "b" : "a"]));
         }
+        for (const r of plan.rooms) if (r.fires) {
+            const { torch } = this.art.snow, all = deep.lit?.includes(r.id);
+            r.fires.forEach((q, i) => { const t = all ? 9 : r === this.here ? this.fires[i] : 0; stand({ x: q.x, y: q.y + 0.25 }, t > 0 && (t > 3 || Math.floor(clock * 9) % 3) ? torch.on[Math.floor(clock * 7 + i) % 2] : torch.off); });
+        }
         for (const p of plan.posts) stand({ x: p.x, y: p.y + 0.2 }, cellar.post);
+        for (const p of plan.boulders) stand({ x: p.x, y: p.y + 0.42 }, this.art.looks[2].rock, { scale: 1.12 });
         for (const p of this.pots) stand({ x: p.x, y: p.y + 0.25 }, cellar.pot);
         for (const r of plan.rooms) {
             if (r.note) stand({ x: r.note.x, y: r.note.y - 0.62 }, cellar.note);
@@ -434,6 +507,7 @@ export abstract class Under extends Stage {
         }
         if (this.here.role === "boss" && this.boss.mood !== "gone") this.boss.glow?.(clock);
         renderParticles();
+        this.shade();
         this.prompt();
         cam.end();
         this.overlay();

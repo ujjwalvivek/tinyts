@@ -29,3 +29,20 @@ export const sailing = () => song({
         { wave: "triangle", volume: 1, notes: melody("G2-2 D3 D3-2 D3 C3-2 E3 G2-2 D3 C3-2 E3 A2-2 E3 D3-2 A3 D3-2 A3 G2-2 D3 G2-2 D3 G2-2 D3 D3-2 A3 A2-2 E3 D3-2 A3 G2-2 D3 G2-3", { velocity: 0.4 }) },
     ],
 });
+/** Hush: a music box somebody left open in the snow. */
+export const hush = () => song({
+    bpm: 92, volume: 0.24, beats: 24,
+    tracks: [
+        { wave: "sine", volume: 0.9, notes: melody("E5-2 G5 F#5-2 D5 E5-3 B4-3 C5-2 E5 D5-2 B4 A4-3 B4-3") },
+        { wave: "triangle", volume: 0.7, notes: melody("E3 B3 G4 D3 A3 F#4 C3 G3 E4 G3 B3 D4 A2 E3 C4 G2 D3 B3 A2 E3 C4 B2 F#3 D#4", { velocity: 0.3 }) },
+    ],
+});
+/** The bell house: mostly echoes. */
+export const halls = () => song({
+    bpm: 66, volume: 0.24, beats: 16,
+    tracks: [
+        { wave: "sine", volume: 0.9, notes: melody("B5 . . E5 . . . . G5 . . F#5 . . . . A5 . . D5 . . . . F#5 . E5 . . . . .", { velocity: 0.5 }) },
+        { wave: "triangle", volume: 1, notes: melody("E2-4 E2-4 C2-4 C2-4 D2-4 D2-4 E2-4 B1-4", { velocity: 0.35 }) },
+        { wave: "sine", volume: 0.5, notes: melody("B3-8 C4-8 A3-8 G3-8", { velocity: 0.2 }) },
+    ],
+});

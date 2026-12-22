@@ -1,7 +1,7 @@
 import { clamp } from "@ujjwalvivek/tinyts/core";
 import { hatch, INK, pen, steady, wobble, type Ctx } from "../art/ink";
-import { DH, DW, FLOOR, WALL, WATER, type Dungeon } from "./dungeon";
-import { cloud, col, fibre, hash, INKED, mix, Painting, PAPER, SEA, shakeX, shakeY, SIDE, STONE } from "./ground";
+import { DH, DW, FLOOR, ICE as FROZEN, WALL, WATER, type Dungeon } from "./dungeon";
+import { cloud, col, fibre, hash, ICE, INKED, mix, Painting, PAPER, SEA, shakeX, shakeY, SIDE, STONE } from "./ground";
 import { TILE } from "./land";
 
 // The cellar's floor plan, drawn the way people draw dungeons in the margins
@@ -10,21 +10,22 @@ import { TILE } from "./land";
 /** How far a wall's face hangs over the floor, in tiles. */
 const FACE = 1.25;
 /** Two paints for the floor and one for the walls, for each dungeon. */
-const FLAGS = [[[216, 203, 178], [198, 184, 164], STONE], [[238, 214, 166], [226, 196, 146], [204, 146, 104]]];
+const FLAGS = [[[216, 203, 178], [198, 184, 164], STONE], [[238, 214, 166], [226, 196, 146], [204, 146, 104]], [[206, 216, 222], [186, 200, 212], [140, 152, 180]]];
 
 export class CellarFloor extends Painting {
     private paints: number[][];
-    constructor(private d: Dungeon, isle: number) { super(DW, DH); this.paints = FLAGS[isle]; }
+    private icy: boolean;
+    constructor(private d: Dungeon, isle: number) { super(DW, DH); this.paints = FLAGS[isle]; this.icy = isle === 2; }
 
-    /** How much of a kind of tile is around a point, less a half: above 0 is inside. */
-    private field(x: number, y: number, water: boolean) {
+    /** How much of a kind of tile is around a point, less a half: above 0 is inside. Kind 0 is anything you can stand in. */
+    private field(x: number, y: number, kind: number) {
         const { tiles } = this.d;
         x -= 0.5; y -= 0.5;
         const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
         const at = (a: number, b: number) => {
             if (a < 0 || b < 0 || a >= DW || b >= DH) return 0;
             const t = tiles[b * DW + a];
-            return (water ? t === WATER : t !== WALL) ? 1 : 0;
+            return (kind ? t === kind : t !== WALL) ? 1 : 0;
         };
         return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v - 0.5;
     }
@@ -38,7 +39,7 @@ export class CellarFloor extends Painting {
             const s = Math.hypot(f(x + e, y) - f(x - e, y), f(x, y + e) - f(x, y - e)) + 1e-5;
             return clamp((w / 2 + 0.5 * step - Math.abs(v) / s) / step, 0, 1);
         };
-        const open = (a: number, b: number) => this.field(a, b, false), wet = (a: number, b: number) => this.field(a, b, true);
+        const open = (a: number, b: number) => this.field(a, b, 0), wet = (a: number, b: number) => this.field(a, b, WATER), slick = (a: number, b: number) => this.field(a, b, FROZEN);
         const o = open(x, y);
         let ink = 0;
         if (o > 0) {
@@ -50,6 +51,9 @@ export class CellarFloor extends Painting {
                 else for (const [iso, a] of [[0.16, 0.6], [0.3, 0.38], [0.42, 0.24]]) if (Math.abs(w - iso) < 0.016 && hash(px >> 4, py >> 4) > 0.22) ink = Math.max(ink, a);
                 mix(INKED, 0.06);
             } else mix(this.paints[wash > 0.5 ? 0 : 1], 0.55 + wash * 0.45);
+            const f = this.icy ? slick(x, y) : -1;
+            if (f > 0) { mix(ICE, 0.62 + (wash - 0.5) * 0.5); if (((px - py) & 127) < 5 + (cloud(px, py) * 22) && cloud(px + 40, py + 90) > 0.52) mix(PAPER, 0.75); }
+            if (f > -0.5) ink = Math.max(ink, edge(slick, f, 2.2) * 0.85);
             ink = Math.max(ink, edge(wet, w, 2.8));
             // Shade under the wall's face.
             if (open(x, y - 0.4) <= 0) mix(INKED, 0.13);

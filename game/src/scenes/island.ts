@@ -54,6 +54,7 @@ export abstract class Island extends Stage {
 
     get chests() { return this.isle.chests; }
     solid(x: number, y: number) { return this.land.solid(x, y); }
+    protected icy(x: number, y: number) { return this.land.ice(x, y) > 0; }
     protected stops(x: number, y: number) { return this.solid(x, y) && this.land.height(x, y) > 0.01; }
     protected town(p: Spot): Spot { return { x: p.x + this.land.town.x, y: p.y + this.land.town.y }; }
     protected inTown(p: Spot) { return inTown(this.land.plan, p.x - this.land.town.x, p.y - this.land.town.y); }
@@ -81,25 +82,32 @@ export abstract class Island extends Stage {
     /** What the E key would do from here. */
     protected look() {
         this.near = null;
-        const h = this.hero, { land } = this, TOWN = land.plan;
+        const { land } = this, TOWN = land.plan;
         const offer = this.offer.bind(this);
         for (const f of this.folk) offer(f, 1.7, 2.2, () => this.chat(f));
         land.chests.forEach((c, i) => { if (!this.chests[i]) offer(c, 1.4, 1.5, () => this.open(i)); });
         const way = (d: number, a: string, b: string) => (Math.abs(d) < 10 ? "" : d > 0 ? a : b);
         const lx = land.lighthouse.x - land.town.x - TOWN.square.x, ly = land.lighthouse.y - land.town.y - 10;
         offer(this.town(TOWN.sign), 1.4, 1.6, () => this.say("", words.sign([way(ly, "south", "north"), way(lx, "east", "west")].filter(Boolean).join(" and ") || "nearby")));
-        offer(this.town(TOWN.well), 1.6, 2.8, () => { h.hp = h.maxHp; playSound(sfx.powerup({ volume: 0.25 })); this.say("", words.WELL); });
+        offer(this.town(TOWN.well), 1.6, 2.8, () => this.rest());
         offer({ x: this.town(TOWN.gate).x, y: this.town(TOWN.gate).y + 0.3 }, 1.6, 3.2, () => (this.stage >= 2 ? this.leave() : this.say("", this.words.GATE_SHUT)));
         offer({ x: land.lighthouse.x, y: land.lighthouse.y + 0.4 }, 1.6, 2.2, () => (this.stage === 3 ? this.say("", this.words.LIGHT_IT, () => this.beacon()) : this.say("", this.stage === 4 ? words.LIT : this.words.LIGHTHOUSE)));
     }
 
+    /** What stands in the middle of the square, and what it does for you. */
+    protected centre(): Sprite { return this.art.props.well; }
+    protected rest() {
+        this.hero.hp = this.hero.maxHp;
+        playSound(sfx.powerup({ volume: 0.25 }));
+        this.say("", words.WELL);
+    }
     private chat(f: Folk) {
         const dx = this.hero.x - f.x, dy = this.hero.y - f.y;
         f.face = Math.abs(dx) > Math.abs(dy) ? "side" : dy > 0 ? "down" : "up";
         f.flip = dx < 0;
         this.say(this.words.NAMES[f.who], this.talk(f.who, this.told()), () => this.heard(f.who));
     }
-    protected told(): Told { return { stage: this.stage, oil: this.oil, hook: !!this.run.hook, mirror: !!this.run.mirror, turned: 0 }; }
+    protected told(): Told { return { stage: this.stage, oil: this.oil, hook: !!this.run.hook, mirror: !!this.run.mirror, lantern: !!this.run.lantern, turned: 0 }; }
     /** After someone has said their piece. */
     protected heard(_who: string) {}
 
@@ -135,6 +143,9 @@ export abstract class Island extends Stage {
 
     // ── The sword and the hook ────────────────────────────────────────────
 
+    protected scorch(x: number, y: number) {
+        for (const b of this.around()) if (b.kind === "bush" && !this.cut.has(b) && Math.hypot(b.x - x, b.y - y) < 0.7) this.chop(b, 0, 0);
+    }
     private strike() {
         const [fx, fy] = STEP[this.hero.dir];
         this.fight();
@@ -233,7 +244,7 @@ export abstract class Island extends Stage {
         }
         TOWN.houses.forEach((b, i) => stand(this.town(b), look.houses[i]));
         const lit = this.stage >= 2;
-        stand(this.town(TOWN.well), props.well);
+        stand(this.town(TOWN.well), this.centre());
         stand(this.town(TOWN.sign), props.sign);
         stand({ ...this.town(TOWN.gate), y: this.town(TOWN.gate).y + 0.02 }, look.gates[lit ? 1 : 0]);
         TOWN.lamps.forEach((l, i) => stand(this.town(l), props.lamps[lit && clock - this.litAt > i * 0.25 ? 1 : 0]));
@@ -251,13 +262,14 @@ export abstract class Island extends Stage {
         this.small(list);
         list.sort((a, b) => a.y - b.y);
         for (const o of list) o.draw();
-        if (!land.isle) TOWN.houses.forEach((b, i) => {
+        if (land.isle !== 1) TOWN.houses.forEach((b, i) => {
             const p = this.town(b), t = (clock * 0.35 + i * 0.4) % 1;
             for (const k of [t, (t + 0.5) % 1]) put(props.smoke, (p.x + b.w / 2) * TILE - 38 + Math.sin(k * 5 + i) * 5, (p.y - 3.9) * TILE - k * 34, { alpha: soft(p.x, p.y) * Math.sin(k * Math.PI) * 0.7, scale: 0.5 + k * 0.7 });
         });
         renderParticles();
         this.above();
         if (this.stage === 4) this.beam();
+        this.shade();
         this.prompt();
         cam.end();
         this.overlay();

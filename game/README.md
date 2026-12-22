@@ -6,7 +6,7 @@ A top-down adventure made with TinyTS. The lighthouse has gone out, every map ha
 
 The town, its people and the story are made by hand. The island around them comes from a seed, so every new game is a different place. Add `?sea=101` to the address to play a certain one.
 
-The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 98 KB zipped.
+The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 115 KB zipped.
 
 ## Run it
 
@@ -24,6 +24,7 @@ npm run game:dev               # http://localhost:3000/game/
 | Swing the sword | Space or J | X |
 | Throw the hook, once you have it | K or X | B |
 | Hold up the shield, once you have it | L, C or Shift | LB or RB |
+| Breathe fire from the lantern, once you have it | I or V | LT or RT |
 | Talk, open, drink | E or Enter | A |
 | Unfold the map | M or Tab | Y |
 
@@ -31,13 +32,17 @@ Touch screens get on-screen buttons. The game saves by itself.
 
 ## What's there
 
-There are two islands so far, out of four.
+There are three islands so far, out of four.
 
 **The meadow.** Find the oil that the slimes drank, light the town's lamps, and look for the lighthouse and Finn's father's four chests. Then go down through the old gate, into the Keeper's cellar.
 
 The rooms of the cellar are drawn by hand, and the seed decides which ones you get, how they join up and where the keys are. Somewhere down there is an anchor on a rope. It swings you across water, pulls crates and keys to you, and takes the saucepans off the crabs. You'll want it for Old Bramble.
 
 **The desert.** With the first lighthouse lit, Finn takes you to sea, over the reef, to a town called Parch. Its light runs on noon, passed from mirror to mirror across the dunes, and somebody has turned the mirrors. Things swim under the sand, and some of the chests aren't there. In the temple you turn statues to steer the light, then find a shield that bends it, which is also how you deal with a scorpion made of glass.
+
+**The snow.** The desert's light burns off the fog in the north, and there's a town in it called Hush, where everyone whispers because of the avalanches. You carry a burning stick from fire to fire before it goes out, over ponds you can't stop on, past snowmen that only move while your back is turned. Underneath it's dark. You find a lantern that breathes fire, and use it to light torches, melt doors and have a disagreement with a very large bell.
+
+![Lighting torches in the dark, then melting the Frozen Bell](../media/game/halls.webp)
 
 ![Swinging across the water, then fighting Old Bramble](../media/game/dungeon.webp)
 
@@ -49,6 +54,9 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 | ![Old Bramble slams down three roots](../media/game/bramble.webp) | ![The lighthouse, lit again](../media/game/lit.webp) |
 | ![The town of Parch, with its light collected on the square](../media/game/parch.webp) | ![Turning a mirror so the light goes on](../media/game/mirror.webp) |
 | ![Hooking a mast to get the boat over the reef](../media/game/reef.webp) | ![Sending the glass scorpion's light back at it](../media/game/scorpion.webp) |
+| ![Hush, with the big fire on the square](../media/game/hush.webp) | ![Skating over a pond with a burning stick, snowmen behind](../media/game/pond.webp) |
+| ![Lighting torches with the lantern](../media/game/torches.webp) | ![An ice room: once you slide, only a rock stops you](../media/game/slide.webp) |
+| ![The Frozen Bell tolls, and the shield holds](../media/game/bell.webp) | ![The snow island on the map](../media/game/snow-map.webp) |
 | ![The lighthouse at the end of the trail](../media/game/lighthouse.webp) | ![The island on the map screen](../media/game/map.webp) |
 
 ## Find your way around the code
@@ -62,6 +70,7 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 | `src/world/rooms.ts` | The handmade dungeon rooms, drawn with letters |
 | `src/world/dungeon.ts` | A recipe for each dungeon, how rooms are joined with keys and locks, and a check that it can be finished |
 | `src/world/light.ts` | Beams of light, statues and the shield |
+| `src/world/dark.ts` | Darkness, with a hole in it for each light |
 | `src/world/sea.ts` | The sea between the islands |
 | `src/world/ground.ts`, `cellar.ts` | Paint the island and the cellar, one square at a time |
 | `src/world/explore.ts` | What you've inked in so far |

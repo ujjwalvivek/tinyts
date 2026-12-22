@@ -10,9 +10,18 @@ import type { Spot } from "./town";
 /** How much smaller an island is out here. */
 export const SMALL = 4.2;
 /** Where each island's corner sits, and how far north the fog starts. */
-export const CORNERS: Spot[] = [{ x: 7, y: 52 }, { x: 76, y: 47 }];
+export const CORNERS: Spot[] = [{ x: 7, y: 52 }, { x: 76, y: 47 }, { x: 62, y: 3 }];
 export const FOG = 25;
 export const REEF = 53;
+/** Pack ice fills the north-west corner of the chart, in squares this wide. */
+export const PACK = { x: 46, y: 26, step: 1.7 };
+export const packed = (x: number, y: number) => x < PACK.x + noise2D(y / 5, 3, 12) * 3 && y < PACK.y + noise2D(x / 5, 9, 12) * 3;
+
+/** One piece of it. Every other row is shifted along, and none of them sits quite straight. */
+export const floe = (i: number, j: number) => {
+    const k = Math.abs(i * 7 + j * 13), a = Math.sin(i * 12.9 + j * 78.2), b = Math.sin(i * 39.3 + j * 11.7);
+    return { x: (i + 0.5 + (j & 1) * 0.5 + a * 0.2) * PACK.step, y: (j + 0.5 + b * 0.18) * PACK.step, k, size: 0.95 + a * b * 0.35, lean: a * 0.5 };
+};
 
 export interface Sea {
     seed: number;
@@ -61,7 +70,15 @@ export function makeSea(seed: number): Sea {
     const lone = spots(16, 1.6, 6, []);
     for (const p of lone) for (let k = rng.int(1, 3); k > 0; k--) rocks.push({ x: p.x + rng.range(-1, 1), y: p.y + rng.range(-0.7, 0.7), v: rng.int(0, 2), r: 0.6, size: rng.range(0.7, 1.2) });
     const bottles = spots(4, 1.6, 15, lone), jellies = spots(14, 1.6, 7, [...lone, ...bottles]);
+    // Icebergs, up where the fog was.
+    for (let i = 0, n = 0; i < 400 && n < 7; i++) {
+        const p = { x: rng.range(50, W - 4), y: rng.range(4, FOG + 4) };
+        if (packed(p.x - 3, p.y) || Math.abs(p.x - bend(p.y)) < 6 || !clear(p, 2.4) || rocks.some((r) => r.v === 3 && Math.hypot(r.x - p.x, r.y - p.y) < 7)) continue;
+        rocks.push({ ...p, v: 3, r: 1.1, size: rng.range(0.9, 1.3) });
+        n++;
+    }
     const solid = (x: number, y: number) => {
+        if (packed(x, y)) return true;
         if (x < 1.5 || y < 2 || x > W - 1.5 || y > H - 1.5 || dry(x, y)) return true;
         return rocks.some((r) => Math.abs(r.x - x) < r.r && Math.abs(r.y - y) < r.r * 0.8) || masts.some((m) => Math.hypot(m.x - x, m.y - y) < 0.4);
     };
@@ -96,7 +113,9 @@ export class Ocean extends Painting {
     }
     protected pixel(px: number, py: number, step: number) {
         let at = 0;
-        CORNERS.forEach((c, i) => { if (Math.abs(px / TILE - c.x - W / SMALL / 2) < W / SMALL / 2 + 6) at = i; });
+        // Whichever island is closest.
+        let best = 1e9;
+        CORNERS.forEach((c, i) => { const d = Math.max(Math.abs(px / TILE - c.x - W / SMALL / 2) - W / SMALL / 2, Math.abs(py / TILE - c.y - H / SMALL / 2) - H / SMALL / 2); if (d < best) { best = d; at = i; } });
         const c = CORNERS[at];
         colour(this.views[at], (px - c.x * TILE) * SMALL, (py - c.y * TILE) * SMALL, step * SMALL * 0.8, px, py);
     }
@@ -107,15 +126,15 @@ export class Ocean extends Painting {
             for (const t of l.things) {
                 const p = small(t, i);
                 if (t.kind !== "tree" || !near(p) || this.views[i].height(t.x, t.y) < 0.01) continue;
-                dot(g, p.x, p.y - 4, 5, 5); dot(g, p.x, p.y - 4, 3.8, 3.8, i ? "#8aa85a" : t.v === 7 ? "#d3893f" : "#7da35a");
+                dot(g, p.x, p.y - 4, 5, 5); dot(g, p.x, p.y - 4, 3.8, 3.8, i === 2 ? "#e6eef0" : i ? "#8aa85a" : t.v === 7 ? "#d3893f" : "#7da35a");
             }
             for (const b of l.plan.houses) {
                 const p = small({ x: b.x + l.town.x, y: b.y + l.town.y }, i);
                 if (!near(p)) continue;
                 steady(p.x | 0);
-                g.fillStyle = i ? "#eccb9a" : "#f7e8c6"; g.fillRect(p.x - 7, p.y - 10, 14, 10);
+                g.fillStyle = ["#f7e8c6", "#eccb9a", "#b98a68"][i]; g.fillRect(p.x - 7, p.y - 10, 14, 10);
                 pen(g, [[p.x - 7, p.y - 10], [p.x + 7, p.y - 10], [p.x + 7, p.y], [p.x - 7, p.y]], 1.6, INK, true);
-                g.fillStyle = i ? "#d99a6c" : ["#d2573f", "#5b87b0", "#d9a441"][b.roof]; g.fillRect(p.x - 9, p.y - 16, 18, 7);
+                g.fillStyle = i === 2 ? "#eef4f4" : i ? "#d99a6c" : ["#d2573f", "#5b87b0", "#d9a441"][b.roof]; g.fillRect(p.x - 9, p.y - 16, 18, 7);
                 pen(g, [[p.x - 9, p.y - 16], [p.x + 9, p.y - 16], [p.x + 9 + wobble(0, 1), p.y - 9], [p.x - 9, p.y - 9]], 1.6, INK, true);
             }
         });

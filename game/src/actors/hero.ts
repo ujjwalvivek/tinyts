@@ -64,6 +64,10 @@ export class Hero {
     /** Behind the shield, facing dir. */
     guarding = false;
     private turned = 0;
+    /** Is this spot frozen? */
+    slick: Solid = () => false;
+    /** Sliding on ice, and which way. */
+    glide: [number, number] | null = null;
     /** Set for one update when the sword is at full reach. */
     striking = false;
     private queued = false;
@@ -115,6 +119,7 @@ export class Hero {
         this.striking = false;
         if (this.push.t > 0) {
             this.push.t -= dt;
+            this.glide = null;
             slide(this, this.push.x * dt, this.push.y * dt, solid);
             if (this.push.t <= 0) this.move = "idle";
             return;
@@ -124,13 +129,15 @@ export class Hero {
             this.striking = was < 1 && now >= 1;
             // A small step into the cut.
             const [fx, fy] = STEP[this.dir];
-            if (now >= 1 && now < 3) slide(this, fx * dt * 4, fy * dt * 4, solid);
+            if (now >= 1 && now < 3 && !this.slick(this.x, this.y)) slide(this, fx * dt * 4, fy * dt * 4, solid);
             if (this.t < HERO_MOVES.slash.poses.length / HERO_MOVES.slash.fps + 0.03) return;
             this.move = "idle";
             this.t = 0;
             if (this.queued) { this.queued = false; this.slash(); return; }
         }
         const len = Math.hypot(ix, iy), was = this.dir;
+        if (this.slick(this.x, this.y)) return this.skate(dt, ix, iy, len, solid);
+        this.glide = null;
         if (len > 0.2) {
             if (Math.abs(ix) > Math.abs(iy) + 0.01) this.dir = ix > 0 ? "right" : "left";
             else if (Math.abs(iy) > Math.abs(ix) + 0.01) this.dir = iy > 0 ? "down" : "up";
@@ -143,6 +150,22 @@ export class Hero {
         if (this.guarding) { this.move = "throw"; this.t = 0; return; }
         const next = len > 0.2 ? "walk" : "idle";
         if (next !== this.move) { this.move = next; this.t = 0; }
+    }
+
+    /** On ice you go until something stops you. */
+    private skate(dt: number, ix: number, iy: number, len: number, solid: Solid) {
+        if (!this.glide && len > 0.2) {
+            this.dir = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? "right" : "left") : iy > 0 ? "down" : "up";
+            if (!this.guarding) this.glide = STEP[this.dir];
+        }
+        const next = this.guarding && !this.glide ? "throw" : this.glide ? "skate" : "idle";
+        if (next !== this.move) { this.move = next; this.t = 0; }
+        if (!this.glide) return;
+        const [gx, gy] = this.glide, { x, y } = this, v = 9 * dt;
+        // Keep to the middle of the lane, so rocks stop you where you'd expect.
+        const off = gx ? Math.floor(y) + 0.5 - y : Math.floor(x) + 0.5 - x, k = Math.max(-5 * dt, Math.min(5 * dt, off));
+        slide(this, gx * v + (gx ? 0 : k), gy * v + (gx ? k : 0), solid);
+        if (Math.abs(gx ? this.x - x : this.y - y) < v * 0.3) this.glide = null;
     }
 
     draw(shadow: Sprite, shield: Record<Facing, Sprite>) {

@@ -10,7 +10,7 @@ export interface Look {
     hair: string;
     skin?: string;
     scarf?: string;
-    style?: "messy" | "bun" | "straw" | "neat" | "tall";
+    style?: "messy" | "bun" | "straw" | "neat" | "tall" | "hood" | "muffs";
     apron?: boolean;
     stick?: boolean;
 }
@@ -133,6 +133,9 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
     }
     // The mayor's hat.
     if (style === "tall") { shape(g, [[hx - 9, hy - 9], [hx - 10, hy - 31], [hx + 10, hy - 31], [hx + 9, hy - 9]], INK, 2, 1, 0); pen(g, [[hx - 9, hy - 13], [hx + 9, hy - 13]], 4, "#f3bf4a"); shape(g, ring(hx, hy - 9, 17, 4, 16), INK, 2, 1, 0); }
+    // Winter things: a woolly hat with a bobble, or a very serious pair of ear muffs.
+    if (style === "hood") { shape(g, [[hx - 14, hy - 3], [hx - 12, hy - 13], [hx, hy - 18], [hx + 12, hy - 13], [hx + 14, hy - 3]], scarf ?? RED, 2.2, 1, 0); pen(g, [[hx - 14, hy - 4], [hx + 14, hy - 4]], 5.6); pen(g, [[hx - 13, hy - 4], [hx + 13, hy - 4]], 3, "#fbf3dc"); shape(g, ring(hx, hy - 20, 4.6, 4.6, 9), "#fbf3dc", 1.8, 1, 0); }
+    if (style === "muffs") { pen(g, [[hx - 13, hy - 2], [hx - 10, hy - 14], [hx, hy - 18], [hx + 10, hy - 14], [hx + 13, hy - 2]], 3.4); for (const x of side ? [hx - 2] : [hx - 14, hx + 14]) shape(g, ring(x, hy + 1, 5.5, 7, 11), "#d9667a", 2.2, 1, 0); }
     if (!up) {
         const ex = side ? [hx + 5.5] : [hx - 4.8, hx + 4.8];
         for (const x of ex) {
@@ -155,6 +158,9 @@ export const FOLK: Record<string, Look> = {
     finn: { coat: "#dd9348", hair: "#e6b54e", skin: "#b57a52", style: "straw", scarf: "#44638e" },
     ossie: { coat: "#a8483c", hair: "#3b3340", skin: "#c98f62", style: "tall", scarf: "#f3bf4a" },
     tamsin: { coat: "#4f8a80", hair: "#b0532f", skin: "#e8b98c", style: "bun", apron: true },
+    nell: { coat: "#a5586a", hair: "#8c4b35", skin: "#eec39c", style: "bun", scarf: "#e8e0c8", apron: true },
+    pike: { coat: "#51607e", hair: "#d8d4cc", skin: "#c99a74", style: "muffs", scarf: "#8d6a96" },
+    bo: { coat: "#e0a13c", hair: "#3a3044", skin: "#a8714c", style: "hood", scarf: "#c8402f" },
     odile: { coat: "#5f7fa8", hair: "#3a3044", skin: "#8d5f48", style: "neat", apron: true },
 };
 
@@ -163,6 +169,7 @@ export const HERO_MOVES: Record<string, { poses: Pose[]; fps: number; loop?: boo
     idle: { poses: [{ breath: 0 }, { breath: 0 }, { breath: 1 }, { breath: 1 }], fps: 3.2 },
     walk: { poses: [0, 1, 2, 3, 4, 5].map((i) => ({ step: i / 6, lean: 1.5 })), fps: 11 },
     slash: { poses: [{ sword: -2.1, lean: -2 }, { sword: -0.7, lean: 4 }, { sword: 0.6, lean: 5 }, { sword: 1.4, lean: 3 }], fps: 17, loop: false },
+    skate: { poses: [{ step: 0.12, lean: -4 }, { step: 0.12, lean: -3, breath: 1 }], fps: 5 },
     throw: { poses: [{ throw: true, lean: 4 }], fps: 1 },
     hurt: { poses: [{ hurt: true, lean: -4 }], fps: 1 },
 };

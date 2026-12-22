@@ -3,6 +3,7 @@
 //
 //   .  floor      ~  water      #  stone      o  mooring post
 //   =  plate      C  crate      p  pot        k  where a prize goes
+//   i  ice        h  a chest    f  a torch
 //
 // Doors open in the middle of each side: columns 7 and 8, rows 4 and 5.
 
@@ -249,4 +250,127 @@ export const FERRY = [
      ~~~~~S~~~~~~~~~~
      ~~~~~......~~~~~
      ~~~~~.o....~~~~~`,
+];
+
+// Ice: you go until something stops you. Floor all round, so you can always
+// slide back out, and a chest that takes a few goes to get beside.
+
+/** Three slides from the edge. */
+export const SLIDE = [
+    `................
+     .iiiiiiiiiiiiii.
+     .iiiii#iiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiii##iiiiii.
+     .iiiiiiiiiiiiii.
+     .iiii#iihi#iiii.
+     .iiiii#iiiiiiii.
+     .iiiiiii#iiiiii.
+     ................`,
+    `................
+     .iiiiiiiiiiiiii.
+     .iiiiiiiii##iii.
+     .iiiiiiii#ihi#i.
+     .#iiiiiiiii#iii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiiii#iiii.
+     ................`,
+    `................
+     .iiii#ii#iiiiii.
+     .iii#iiii#iiiii.
+     .iiiiiiiiiiiiii.
+     .iii#h#iiiiiiii.
+     .iiii#iiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .i#iiiiiiiiiiii.
+     ................`,
+    `................
+     .iiiiiiiiiiiiii.
+     .ii##iiiiiiiiii.
+     .#iii#iiiiiiiii.
+     .iiiiiiii#iiiii.
+     .#iihii#iiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iii#iiiiiiiiii.
+     ................`,
+];
+/** Four or five. */
+export const SLIDE_MORE = [
+    `................
+     .ii#iiiiiiiiiii.
+     .iiiii#iiiiiiii.
+     .iiii#h#iiiiiii.
+     .iii#ii#iiiiiii.
+     .ii#ii#iiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiii#iiiiiiiii.
+     .iiiiiiiiiiiiii.
+     ................`,
+    `................
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiiiii#iiiii.
+     .iiiiiiiiii#iii.
+     .iiiiiiiii#h#ii.
+     .iiiiiiiiiiiiii.
+     .#iiii#iiiii#ii.
+     .iiiiiiii#i#iii.
+     ................`,
+    `................
+     .iiiiiiiii#iiii.
+     .iiiiiii#iiiiii.
+     .iiiiii#iih#iii.
+     .iiiiii#iiii#ii.
+     .iiiiiiiii#iiii.
+     .#iiiiii#iiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiii#iiiiiiii.
+     ................`,
+    `................
+     .iiiiiiiiiiiiii.
+     .iiiiiiiiiiiiii.
+     .iiiiii##iiiiii.
+     .i#iii#ii#iii#i.
+     .iii#iiii#iiiii.
+     .iiii#ih#iiiiii.
+     .ii#iii#iiiiiii.
+     .iiiiiiiiiiiiii.
+     ................`,
+];
+/** Light them all before the first one goes out. */
+export const TORCHES = [
+    `f..............f
+     ................
+     ...~~~~..~~~~...
+     ...~~~~..~~~~...
+     ................
+     ................
+     ...~~~~..~~~~...
+     ...~~~f..f~~~...
+     ................
+     ................`,
+    `................
+     ................
+     ...f........f...
+     ................
+     .....~~~~~~.....
+     .....~~~~~~.....
+     ................
+     ...f........f...
+     ................
+     ................`,
+    `................
+     .f............f.
+     .....######.....
+     ................
+     ................
+     ................
+     ................
+     .....######.....
+     .f............f.
+     ................`,
 ];

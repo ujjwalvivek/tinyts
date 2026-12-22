@@ -9,12 +9,13 @@ export const SIDE = 256; // screen pixels
 const POOL = 42;
 
 export const PAPER = [243, 230, 200];
-export const SEA = [122, 178, 186], STONE = [176, 152, 140], INKED = [43, 37, 54];
+export const SEA = [122, 178, 186], STONE = [176, 152, 140], ICE = [150, 200, 216], INKED = [43, 37, 54];
 const TRACK = [247, 234, 204];
 /** Each island's paints: two for the land, then the beach, hilltops, cliffs and the edge of the beach. */
 const PAINTS = [
     { a: [186, 200, 140], b: [158, 184, 126], sand: [238, 210, 150], hill: [214, 196, 158], stone: STONE, edge: [112, 140, 96] },
     { a: [240, 211, 150], b: [230, 192, 132], sand: [248, 230, 184], hill: [222, 164, 118], stone: [186, 116, 88], edge: [204, 158, 98] },
+    { a: [240, 244, 242], b: [214, 228, 234], sand: [222, 230, 230], hill: [250, 251, 248], stone: [142, 156, 182], edge: [142, 168, 190] },
 ];
 
 const ease = (a: number, b: number, x: number) => {
@@ -70,6 +71,13 @@ export function colour(land: Land, px: number, py: number, scale: number, gx = p
         if (face) mix(paint.stone, 0.62);
         else if (d < 0 && p <= 0) mix(TRACK, 0.9);
         mix(paint.edge, (1 - ease(0.045, 0.058, h)) * ease(0.04, 0.047, h) * 0.4);
+        const f = land.isle === 2 ? land.ice(wx, wy) : -1;
+        if (f > -0.4) {
+            // A pond: clear blue ice, scratched by skates, with snow banked round it.
+            const s = Math.hypot(land.ice(wx + e, wy) - land.ice(wx - e, wy), land.ice(wx, wy + e) - land.ice(wx, wy - e)) + 1e-5;
+            if (f > 0) { mix(ICE, 0.72 + (wash - 0.5) * 0.4); if (gaps((px + py * 0.6) * 1.2, (py - px * 0.3) * 9) > 0.71) mix(PAPER, 0.7); }
+            ink = clamp((1.3 + 0.5 * scale - Math.abs(f) / s) / scale, 0, 1) * 0.8;
+        }
         if (!face && p < 0 && Math.abs(d) < 0.1 && (((px + py * 2) >> 2) % 3)) {
             const s = Math.hypot(land.path(x + e, y) - land.path(x - e, y), land.path(x, y + e) - land.path(x, y - e)) + 1e-5;
             ink = clamp((0.7 + 0.5 * scale - Math.abs(d) / s) / scale, 0, 1) * 0.6;
@@ -129,6 +137,13 @@ function tufts(g: Ctx, land: Land, x0: number, y0: number) {
         const x = t.x * TILE, y = t.y * TILE;
         if (x < x0 - 10 || y < y0 - 12 || x > x0 + SIDE + 10 || y > y0 + SIDE + 12) continue;
         steady(x * 5 + y);
+        if (land.isle === 2) {
+            // Drifts, somebody's footprints, and grass that hasn't given up.
+            if (t.v < 6) { if (t.v % 2) pen(g, [[x - 12, y], [x - 5, y - 3], [x + 3, y - 1], [x + 11, y - 4]], 1.1, "rgba(92,120,150,.55)"); }
+            else if (t.v < 8) for (let i = 0; i < 4; i++) dot(g, x + i * 7, y - i * 4 + (i % 2) * 5, 2.2, 1.6, "rgba(92,120,150,.6)");
+            else for (let i = -1; i < 2; i++) pen(g, [[x + i * 2, y], [x + i * 5, y - (i ? 6 : 9)]], 1.2, "#7d7a62");
+            continue;
+        }
         if (land.isle === 1) {
             // Ripples in the sand, a few pebbles, and now and then somebody's lunch.
             if (t.v < 7) { if (t.v % 2) for (let i = 0; i < 2; i++) pen(g, [[x - 11 + i * 5, y - i * 5], [x - 4 + i * 5, y - 3 - i * 5], [x + 4 + i * 4, y - i * 5], [x + 11, y - 2 - i * 5]], 1.1, "rgba(150,96,58,.6)"); }
