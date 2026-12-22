@@ -102,7 +102,9 @@ export class Chart {
         for (let y = 0, i = 3; y < im.height; y++) for (let x = 0; x < im.width; x++, i += 4) {
             const u = clamp((x * step * 2) / TILE + noise2D(x / 5, y / 5, 9) * 2 - 1, 0, EW - 1.01), v = clamp((y * step * 2) / TILE + noise2D(x / 5, y / 5, 2) * 2 - 1, 0, EH - 1.01);
             const p = u | 0, q = v | 0, a = u - p, b = v - q, k = q * EW + p, n = this.known;
-            im.data[i] = clamp(((n[k] * (1 - a) + n[k + 1] * a) * (1 - b) + (n[k + EW] * (1 - a) + n[k + EW + 1] * a) * b - 60) * 2, 0, 255);
+            // The sheet is torn at the edges too, however much of it you've seen.
+            const torn = clamp((Math.min(x, y, im.width - 1 - x, im.height - 1 - y) - 2 - noise2D(x / 38, y / 38, 6) * 30 - noise2D(x / 9, y / 9, 6) * 9) / 8, 0, 1);
+            im.data[i] = torn * clamp(((n[k] * (1 - a) + n[k + 1] * a) * (1 - b) + (n[k + EW] * (1 - a) + n[k + EW + 1] * a) * b - 60) * 2, 0, 255);
         }
     }
 

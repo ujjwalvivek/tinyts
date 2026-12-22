@@ -2,6 +2,7 @@ import { clamp, rand } from "@ujjwalvivek/tinyts/core";
 import type { Cellar } from "../art/cellar";
 import { put, type Sprite } from "../art/sheet";
 import { TILE } from "../world/land";
+import type { Boss } from "./boss";
 import type { Spit } from "./slimes";
 
 // Old Bramble. It's shut tight and the sword does nothing, but every vine it
@@ -20,7 +21,7 @@ const ROUNDS: { roots: number; hp: number; aim: number; stuck: number; rest: num
 ];
 const ARM = 8.4; // tiles the sweeping vine reaches
 
-export class Bramble {
+export class Bramble implements Boss {
     readonly x: number;
     readonly y: number;
     round = 0;
@@ -45,10 +46,14 @@ export class Bramble {
 
     wake() { this.mood = "wake"; this.t = 1.6; }
 
+    grip(x: number, y: number) {
+        const v = this.tip(x, y);
+        return v ? { x: v.tx, y: v.ty, big: this.rip(v), pull: (a: number, b: number) => { v.tx = a; v.ty = b; return this.vines.includes(v); } } : null;
+    }
     /** A vine tip that can be pulled out right now. */
-    tip(x: number, y: number) { return this.vines.find((v) => v.state === "stuck" && Math.hypot(v.tx - x, v.ty - 0.1 - y) < 0.85); }
+    private tip(x: number, y: number) { return this.vines.find((v) => v.state === "stuck" && Math.hypot(v.tx - x, v.ty - 0.1 - y) < 0.85); }
     /** Tear a root out. Returns true when that was the last one it needed. */
-    rip(v: Vine): boolean {
+    private rip(v: Vine): boolean {
         v.state = "pulled";
         v.t = 0;
         this.shake = 0.4;

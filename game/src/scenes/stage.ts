@@ -1,19 +1,26 @@
 import {
-    actionDown, actionPressed, clamp, clear, createCamera, drawRect, drawSprite, emitParticles, gamepadStick, music, playSound, rand, Scene, sfx, vec2, type Camera, type Sequencer,
+    actionDown, actionPressed, clamp, clear, createCamera, drawLine, drawRect, drawSprite, emitParticles, gamepadStick, music, playSound, rand, Scene, sfx, vec2, type Camera, type Sequencer,
 } from "@ujjwalvivek/tinyts/core";
 import { Hero, STEP } from "../actors/hero";
 import { Hook } from "../actors/hook";
-import { Slime, type Foe } from "../actors/slimes";
+import { Slime, type Foe, type Spit } from "../actors/slimes";
 import { INK } from "../art/ink";
 import { put, type Sprite } from "../art/sheet";
 import type { Art } from "../main";
-import { store, type Save } from "../save";
-import * as story from "../story";
+import { newIsle, store, type Isle, type Save } from "../save";
+import * as story from "../story/common";
 import { Speech, VIEW } from "../ui";
 import { TILE } from "../world/land";
 import type { Spot } from "../world/town";
 
 export type Travel = (run: Save) => void;
+export const GOLD: [string, string] = ["#f3bf4a", "rgba(243,191,74,0)"];
+
+/** Light, laid over whatever it crosses. */
+export function ray(ax: number, ay: number, bx: number, by: number, strength = 1) {
+    const a = vec2(ax * TILE, ay * TILE), b = vec2(bx * TILE, by * TILE);
+    for (const [w, o] of [[17, 0.16], [9, 0.3], [3.2, 0.95]]) drawLine(a, b, w < 4 ? `rgba(255,249,224,${o * strength})` : `rgba(243,191,74,${o * strength})`, w);
+}
 interface Drop extends Spot { kind: "oil" | "heart"; t: number }
 
 /** What the island and the cellar share: the hero, the sword, the hook, things that drop, talk, and the paper it's all on. */
@@ -27,6 +34,7 @@ export abstract class Stage extends Scene {
     drops: Drop[] = [];
     protected scraps: { x: number; y: number; vx: number; vy: number; z: number; vz: number; s: Sprite; t: number }[] = [];
     protected splats: (Spot & { s: Sprite; t: number })[] = [];
+    shots: Spit[] = [];
     protected trail: (Spot & { a: number })[] = [];
     protected clock = 0;
     protected freeze = 0;
@@ -47,8 +55,10 @@ export abstract class Stage extends Scene {
         Object.assign(this.hero, { hp: run.hp, maxHp: run.maxHp });
     }
 
-    get stage() { return this.run.stage as story.Stage; }
-    set stage(s: story.Stage) { this.run.stage = s; }
+    /** What's been done on this island. */
+    get isle(): Isle { return (this.run.isles[this.run.isle] ??= newIsle()); }
+    get stage() { return this.isle.stage as story.Stage; }
+    set stage(s: story.Stage) { this.isle.stage = s; }
     get oil() { return this.run.oil; }
     set oil(n: number) { this.run.oil = n; }
 
@@ -114,14 +124,14 @@ export abstract class Stage extends Scene {
                 h.update(0.3, 0, 0, (x, y) => this.solid(x, y));
                 this.trail = [];
             }
-            if (this.fading > 2) { this.fading = 0; this.say("", story.WAKE[this.woke]); }
+            if (this.fading > 2) { this.fading = 0; this.say("", this.woke); }
             return true;
         }
         if (this.freeze > 0) { this.freeze -= dt; return true; }
         return false;
     }
-    /** Put the hero somewhere safe after fainting. */
-    protected woke: keyof typeof story.WAKE = "well";
+    /** What to say about it. */
+    protected woke = story.WAKE.well;
     /** Put the hero back on their feet somewhere safe. */
     protected abstract wake(): void;
 
@@ -131,6 +141,7 @@ export abstract class Stage extends Scene {
         if (this.hook.busy) { h.hold(dt); return; }
         if (actionPressed("slash") && h.slash()) playSound(sfx.dash({ volume: 0.16 }));
         if (this.run.hook && actionPressed("hook") && h.free) { this.hook.fire(h); playSound(sfx.jump({ volume: 0.14 })); h.hold(0); return; }
+        h.guarding = !!this.run.mirror && actionDown("guard") && h.free;
         const stick = gamepadStick(0);
         const ix = Number(actionDown("right")) - Number(actionDown("left")) + (Math.abs(stick.x) > 0.2 ? stick.x : 0);
         const iy = Number(actionDown("down")) - Number(actionDown("up")) + (Math.abs(stick.y) > 0.2 ? stick.y : 0);
@@ -151,13 +162,20 @@ export abstract class Stage extends Scene {
         const h = this.hero;
         let hit = false;
         for (const s of [...this.foes]) {
-            if (!this.inSwing(s, s.girth)) continue;
+            if (s.under || !this.inSwing(s, s.girth)) continue;
             hit = true;
             const was = s.hit(h.x, h.y);
             if (was === "clink") { playSound(sfx.coin({ volume: 0.18 })); this.burst(s.x, s.y - 0.7, 6, ["#f7ead0", "rgba(247,234,208,0)"], 150); continue; }
             this.burst(s.x, s.y - 0.5, was === "dead" ? 22 : 10, ["#5f9f7c", "rgba(43,37,54,0)"], was === "dead" ? 190 : 130);
             if (was === "hurt") playSound(sfx.hit({ volume: 0.3 }));
             else this.fell(s);
+        }
+        // Burrs go back where they came from. Light doesn't care about swords.
+        for (const s of this.shots) if (!s.back && !s.light && this.inSwing(s, 0.5)) {
+            const dx = s.from.x - s.x, dy = s.from.y - 0.3 - s.y, d = Math.hypot(dx, dy) || 1;
+            Object.assign(s, { back: true, vx: (dx / d) * 13, vy: (dy / d) * 13, t: 0 });
+            playSound(sfx.bounce({ volume: 0.3 }));
+            this.freeze = 0.05;
         }
         if (hit) { this.freeze = 0.055; this.camera.shake(2.5); }
         return hit;
@@ -173,20 +191,67 @@ export abstract class Stage extends Scene {
             k.hp = 2;
             this.foes.push(k);
         }
-        else if (s instanceof Slime) this.drops.push({ x: s.x, y: s.y, kind: "oil", t: 0 });
+        else if (s.oily) this.drops.push({ x: s.x, y: s.y, kind: "oil", t: 0 });
         else if (rand(0, 1) < 0.5) this.drops.push({ x: s.x, y: s.y, kind: "heart", t: 0 });
     }
 
     /** Take a hit from something at x, y. */
     protected harm(x: number, y: number) {
         const h = this.hero;
-        if (this.hook.flying || !h.hurt(x, y)) return false;
+        if (this.hook.flying || h.safe > 0) return false;
+        if (h.covers(x, y)) { this.blocked(); return false; }
+        if (!h.hurt(x, y)) return false;
         this.hook.drop();
         playSound(sfx.hit({ volume: 0.45 }));
         this.camera.shake(6);
         this.freeze = 0.07;
         if (h.hp <= 0) { this.fading = 0.001; playSound(sfx.death({ volume: 0.35 })); }
         return true;
+    }
+
+    /** Something met the shield. */
+    protected blocked() {
+        this.hero.safe = Math.max(this.hero.safe, 0.25);
+        playSound(sfx.bounce({ volume: 0.25 }));
+        this.camera.shake(2);
+        const [fx, fy] = STEP[this.hero.dir];
+        this.burst(this.hero.x + fx * 0.6, this.hero.y - 0.5 + fy * 0.5, 7, ["#fff8e0", "rgba(243,191,74,0)"], 110);
+    }
+    /** Move everything that's alive, and see if it touched you. */
+    protected prowl(dt: number, solid: (s: Foe) => (x: number, y: number) => boolean, awake: boolean) {
+        const h = this.hero, spit = (s: Spit) => { this.shots.push(s); playSound(s.light ? sfx.laser({ volume: 0.1 }) : sfx.jump({ volume: 0.12 })); };
+        for (const s of this.foes) {
+            if (Math.hypot(s.x - h.x, s.y - h.y) > 18) continue;
+            s.update(dt, h, solid(s), awake, spit);
+            if (s.under || s.z > 15 || Math.hypot(s.x - h.x, (s.y - h.y) * 1.2) >= s.reach) continue;
+            if (h.covers(s.x, s.y) && !this.hook.flying) s.bumped?.(h.x, h.y);
+            this.harm(s.x, s.y);
+        }
+        this.fly(dt);
+    }
+    /** What stops something flying low. */
+    protected abstract stops(x: number, y: number): boolean;
+    private fly(dt: number) {
+        const h = this.hero;
+        for (const s of [...this.shots]) {
+            s.t += dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            const gone = () => { this.shots.splice(this.shots.indexOf(s), 1); this.burst(s.x, s.y, 7, s.light ? GOLD : ["#c07fae", "rgba(43,37,54,0)"], 80); };
+            if (s.back) {
+                const f = this.foes.find((q) => !q.under && Math.hypot(q.x - s.x, q.y - 0.3 - s.y) < q.girth + 0.35);
+                if (f) { gone(); if (f.hit(s.x - s.vx, s.y - s.vy) === "dead" || f.spits) { if (this.foes.includes(f)) this.fell(f); } continue; }
+            } else if (Math.hypot(h.x - s.x, h.y - 0.35 - s.y) < 0.55 && !this.hook.flying) {
+                if (h.covers(s.x - s.vx, s.y - s.vy)) {
+                    const [fx, fy] = STEP[h.dir];
+                    Object.assign(s, { back: true, x: h.x + fx * 0.6, y: h.y - 0.35 + fy * 0.6, vx: fx * 12, vy: fy * 12, t: 0 });
+                    this.blocked();
+                    continue;
+                }
+                this.harm(s.x - s.vx, s.y - s.vy); gone(); continue;
+            }
+            if (s.t > 4 || this.stops(s.x, s.y + 0.2)) gone();
+        }
     }
 
     /** Things the hook can bring back anywhere: what dropped, and most of what's alive. */
@@ -246,8 +311,13 @@ export abstract class Stage extends Scene {
     protected small(list: { y: number; draw: () => void }[]) {
         const { props } = this.art, h = this.hero;
         for (const d of this.drops) list.push({ y: d.y, draw: () => { put(props.shadow, d.x * TILE, d.y * TILE, { scale: 0.5 }); put(d.kind === "oil" ? props.oil : props.heart, d.x * TILE, d.y * TILE - Math.abs(Math.sin(d.t * 4)) * 7); } });
+        for (const s of this.shots) list.push({ y: s.y + 0.4, draw: () => {
+            put(props.shadow, s.x * TILE, s.y * TILE + 12, { scale: 0.45 });
+            if (s.light) { const d = Math.hypot(s.vx, s.vy); ray(s.x, s.y, s.x - (s.vx / d) * 0.7, s.y - (s.vy / d) * 0.7); }
+            else put(this.art.cellar.seed, s.x * TILE, s.y * TILE, { angle: this.clock * 9, rgb: s.back ? [1, 0.9, 0.5] : undefined });
+        } });
         for (const s of this.scraps) list.push({ y: s.y, draw: () => put(s.s, s.x * TILE, s.y * TILE - s.z, { alpha: clamp((1.1 - s.t) * 3, 0, 1), angle: s.vx + s.t * 6 }) });
-        list.push({ y: h.y, draw: () => { if (h.dir === "up") this.hook.draw(h); h.draw(props.shadow); if (h.dir !== "up") this.hook.draw(h); } });
+        list.push({ y: h.y, draw: () => { if (h.dir === "up") this.hook.draw(h); h.draw(props.shadow, this.art.desert.shield); if (h.dir !== "up") this.hook.draw(h); } });
     }
     protected prompt() {
         if (!this.near || this.speech) return;
@@ -272,12 +342,11 @@ export abstract class Stage extends Scene {
         this.speech?.draw(props, this.clock);
     }
     /** The corner opposite the hearts. */
-    protected panel() {
-        if (this.stage === 0) return;
+    protected panel(need = 0) {
         const { props, ui } = this.art;
         put(ui.oil, VIEW.w - 108, 10);
         put(props.oil, VIEW.w - 84, 43, { scale: 0.95 });
-        ui.text.draw(this.stage === 1 ? `${this.oil}/${story.NEED}` : `${this.oil}`, VIEW.w - 64, 25, INK);
+        ui.text.draw(need ? `${this.oil}/${need}` : `${this.oil}`, VIEW.w - 64, 25, INK);
     }
     protected cheer() { music.victory({ volume: 0.4 }).play(); }
 }

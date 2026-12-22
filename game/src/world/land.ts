@@ -1,8 +1,8 @@
 import { clamp, createRng, fractalNoise2D, lerp, noise2D } from "@ujjwalvivek/tinyts/core";
 import type { Pt } from "../art/ink";
-import { LAND_AT, SEA_AT, TOWN, type House, type Spot } from "./town";
+import { across, TOWNS, type House, type Spot, type Town } from "./town";
 
-// One seeded island with the handmade town set on its shore. Everything here
+// One seeded island with its handmade town set on the shore. Everything here
 // is plain data in tiles, with no drawing, so it can be checked without a browser.
 
 export const TILE = 32;
@@ -16,6 +16,9 @@ export interface Thing extends Spot { kind: ThingKind; v: number }
 
 export interface Land {
     seed: number;
+    /** Which island of the four this is. */
+    isle: number;
+    plan: Town;
     /** Where the town's corner sits. */
     town: Spot;
     /** Above 0 is land, below is sea. */
@@ -32,6 +35,10 @@ export interface Land {
     lighthouse: Spot;
     chests: Spot[];
     slimes: (Spot & { big: boolean })[];
+    /** Mirrors standing in the open, in the order the light visits them. */
+    stones: Spot[];
+    /** Chests that aren't there. */
+    mirages: Spot[];
 }
 
 const smooth = (a: number, b: number, x: number) => {
@@ -145,14 +152,24 @@ function dropSlivers(hill: Float32Array) {
 }
 
 /** Make an island. A few seeds give one too cramped to explore, so those try again. */
-export function makeLand(seed: number): Land {
+export function makeLand(seed: number, isle = 0): Land {
+    const key = `${isle}:${seed}`;
+    const made = kept.get(key) ?? make(seed, isle);
+    // Going in and out of dungeons shouldn't mean making the island again.
+    if (kept.size > 5) kept.clear();
+    kept.set(key, made);
+    return made;
+}
+const kept = new Map<string, Land>();
+function make(seed: number, isle: number): Land {
     for (let i = 0; ; i++) {
-        const land = attempt(seed + i * 100003);
+        const land = attempt(seed + i * 100003 + isle * 5000011, isle);
         if (land || i > 20) return { ...land!, seed };
     }
 }
 
-function attempt(seed: number): Land | null {
+function attempt(seed: number, isle: number): Land | null {
+    const TOWN = TOWNS[isle];
     const raw = (x: number, y: number) => {
         const dx = x / W - 0.5, dy = y / H - 0.5, r = dx * dx + dy * dy;
         const edge = Math.min(x, y, W - x, H - y);
@@ -165,10 +182,10 @@ function attempt(seed: number): Land | null {
     for (let oy = 5; oy < H - TOWN.h - 5; oy++)
         for (let ox = 4; ox < W - TOWN.w - 4; ox++) {
             let s = 0;
-            for (const [x, y] of LAND_AT) s += Math.min(raw(ox + x, oy + y), 0.12);
-            for (const [x, y] of SEA_AT) s -= Math.max(raw(ox + x, oy + y), -0.14) * 1.4;
+            for (const [x, y] of TOWN.land) s += Math.min(raw(ox + x, oy + y), 0.12);
+            for (const [x, y] of TOWN.sea) s -= Math.max(raw(ox + x, oy + y), -0.14) * 1.4;
             // Open sea further out, so the boat has somewhere to go.
-            for (const [x, y] of [[31, 15], [27, 20]]) s -= Math.max(raw(ox + x, oy + y), -0.1);
+            for (const [x, y] of TOWN.open) s -= Math.max(raw(ox + x, oy + y), -0.1);
             if (s > best) { best = s; town.x = ox; town.y = oy; }
         }
     const here = <T extends Spot>(p: T): T => ({ ...p, x: p.x + town.x, y: p.y + town.y });
@@ -177,8 +194,8 @@ function attempt(seed: number): Land | null {
         const h = raw(x, y), tx = x - town.x, ty = y - town.y;
         if (tx < -9 || ty < -9 || tx > TOWN.w + 9 || ty > TOWN.h + 9) return h;
         let a = 0, b = 0;
-        for (const [px, py, r] of LAND_AT) a = Math.max(a, 1 - smooth(r * 0.6, r * 1.5, Math.hypot(tx - px, ty - py)));
-        for (const [px, py, r] of SEA_AT) b = Math.max(b, 1 - smooth(r * 0.6, r * 1.4, Math.hypot(tx - px, ty - py)));
+        for (const [px, py, r] of TOWN.land) a = Math.max(a, 1 - smooth(r * 0.6, r * 1.5, Math.hypot(tx - px, ty - py)));
+        for (const [px, py, r] of TOWN.sea) b = Math.max(b, 1 - smooth(r * 0.6, r * 1.4, Math.hypot(tx - px, ty - py)));
         return lerp(lerp(h, 0.16, a * 0.9), -0.14, b * (1 - a * 0.7));
     });
     const h = reader(height);
@@ -186,8 +203,8 @@ function attempt(seed: number): Land | null {
     // Hills: a ridge behind the town with the old gate in it, and a few inland.
     const hillAt = table((x, y) => {
         const tx = x - town.x, ty = y - town.y;
-        const n = fractalNoise2D(x / 5, 7, 3, 2, 0.5, seed + 9);
-        const bump = 1 + n * 3 + smooth(16, 20, tx) * 0.9 - smooth(24, 28, tx) * 1.2 - smooth(9, 12, tx) * (1 - smooth(14, 18, tx)) * 1.4;
+        const n = fractalNoise2D(x / 5, 7, 3, 2, 0.5, seed + 9), u = across(TOWN, tx);
+        const bump = 1 + n * 3 + smooth(16, 20, u) * 0.9 - smooth(24, 28, u) * 1.2 - smooth(9, 12, u) * (1 - smooth(14, 18, u)) * 1.4;
         const lip = lerp(bump, 3, 1 - smooth(1.5, 3, Math.abs(tx - TOWN.gate.x)));
         const back = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 13) * 4;
         // The ridge bends away from town at both ends, so it tapers off instead of stopping dead.
@@ -205,9 +222,10 @@ function attempt(seed: number): Land | null {
     };
 
     const houses: House[] = TOWN.houses.map(here);
-    const pier = { x0: TOWN.pier.x0 + town.x - 0.6, x1: TOWN.pier.x1 + town.x, y0: TOWN.pier.y0 + town.y, y1: TOWN.pier.y1 + town.y };
-    const garden = { x0: TOWN.garden.x0 + town.x, x1: TOWN.garden.x1 + town.x, y0: TOWN.garden.y0 + town.y, y1: TOWN.garden.y1 + town.y };
-    const posts: [Spot, number][] = [[here(TOWN.well), 0.75], ...TOWN.lamps.map((l): [Spot, number] => [here(l), 0.22]), [here(TOWN.sign), 0.3], [here(TOWN.maren), 0.35], [here(TOWN.finn), 0.35], [here(TOWN.odile), 0.35]];
+    const pier = { x0: TOWN.pier.x0 + town.x - (TOWN.flip ? 0 : 0.6), x1: TOWN.pier.x1 + town.x + (TOWN.flip ? 0.6 : 0), y0: TOWN.pier.y0 + town.y, y1: TOWN.pier.y1 + town.y };
+    const plot = TOWN.garden ?? { x0: -99, x1: -99, y0: -99, y1: -99 };
+    const garden = { x0: plot.x0 + town.x, x1: plot.x1 + town.x, y0: plot.y0 + town.y, y1: plot.y1 + town.y };
+    const posts: [Spot, number][] = [[here(TOWN.well), 0.75], ...TOWN.lamps.map((l): [Spot, number] => [here(l), 0.22]), [here(TOWN.sign), 0.3], ...Object.values(TOWN.folk).map((p): [Spot, number] => [here(p), 0.35])];
     const gate = here(TOWN.gate);
     const onPier = (x: number, y: number) => x > pier.x0 && x < pier.x1 && y > pier.y0 && y < pier.y1;
     const ground = (x: number, y: number) => {
@@ -279,7 +297,7 @@ function attempt(seed: number): Land | null {
     const buckets = new Map<number, Thing[]>();
     const key = (x: number, y: number) => (y >> 1) * 1000 + (x >> 1);
     const keep = [...houses.map((b): [Spot, number] => [b, b.w / 2 + 0.7]), ...houses.map((b): [Spot, number] => [{ x: b.x, y: b.y - 1.6 }, b.w / 2 + 0.5]), ...posts.map(([p]): [Spot, number] => [p, 1.5]), [start, 1.6] as [Spot, number], [{ x: start.x, y: start.y + 2 }, 1.4] as [Spot, number], [lighthouse, 2.6] as [Spot, number], [{ x: lighthouse.x, y: lighthouse.y + 2 }, 2] as [Spot, number], [gate, 2.4] as [Spot, number]];
-    const inTown = (x: number, y: number) => x > town.x - 1 && x < town.x + 21 && y > town.y && y < town.y + TOWN.h;
+    const inTown = (x: number, y: number) => across(TOWN, x - town.x) > -1 && across(TOWN, x - town.x) < 21 && y > town.y && y < town.y + TOWN.h;
     const place = (kind: ThingKind, x: number, y: number, r: number) => {
         const hy = hill(x, y);
         if (h(x, y) < 0.07 || h(x, y + 0.7) < 0.05 || (hy > -0.3 && hy < 0.6) || cliff(x, y) || cliff(x, y + 0.4) || path(x, y) < r * 0.7) return;
@@ -293,12 +311,13 @@ function attempt(seed: number): Land | null {
         const k = key(x, y);
         buckets.set(k, [...(buckets.get(k) ?? []), t]);
     };
+    const dry = isle === 1 ? 0.07 : 0;
     for (let i = 0; i < 15000; i++) {
         const x = rng.range(2, W - 2), y = rng.range(2, H - 2);
         const wood = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 21);
-        if (i < 11000) { if (wood > (inTown(x, y) ? 0.47 : 0.53)) place("tree", x, y, 0.95); }
+        if (i < 11000) { if (wood > (inTown(x, y) ? 0.47 : 0.53) + dry) place("tree", x, y, 0.95); }
         else if (i < 11900) place("bush", x, y, 0.5);
-        else if (i < 12100) place("rock", x, y, 0.5);
+        else if (i < (isle === 1 ? 12600 : 12100)) place("rock", x, y, 0.5);
     }
 
     // Trunks and rocks block the way; bushes are for cutting.
@@ -314,7 +333,7 @@ function attempt(seed: number): Land | null {
     const open: Spot[] = [];
     for (let i = 0; i < reach.length; i++) if (reach[i] > 34) {
         const p = cell(i);
-        if (h(p.x, p.y) > 0.03 && !(p.x > town.x + 2 && p.x < town.x + 20 && p.y > town.y + 3 && p.y < town.y + 16)) open.push(p);
+        if (h(p.x, p.y) > 0.03 && !(across(TOWN, p.x - town.x) > 2 && across(TOWN, p.x - town.x) < 20 && p.y > town.y + 3 && p.y < town.y + 16)) open.push(p);
     }
     const spread = (n: number, gap: number, taken: Spot[], ok: (p: Spot) => boolean) => {
         const out: Spot[] = [];
@@ -325,11 +344,28 @@ function attempt(seed: number): Land | null {
             }
         return out;
     };
+    const clear = (p: Spot) => [[-1, 0], [1, 0], [0, 1], [0, -1], [-1, 1], [1, 1]].every(([x, y]) => !grid(p.x + x, p.y + y)) && !things.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 1.4);
     const chests = spread(4, 22, [lighthouse, start], (p) => path(p.x, p.y) > 2.5);
     const door = Math.round(lighthouse.y * 2 + 1) * NW + Math.round(lighthouse.x * 2);
     if (reach[door] < 90 || chests.length < 4 || open.length < 2500) return null;
-    const near = here({ x: 25, y: 8 });
-    const slimes = [near, here({ x: 23.6, y: 9.1 })].filter((p) => !blocked(p.x, p.y, grid)).concat(spread(15, 9, [near, ...chests], () => true)).map((p, i) => ({ ...p, big: i > 3 && i % 4 === 0 }));
+    const near = here({ x: across(TOWN, 25), y: 8 });
+    const slimes = [near, here({ x: across(TOWN, 23.6), y: 9.1 })].filter((p) => !blocked(p.x, p.y, grid)).concat(spread(15, 9, [near, ...chests], () => true)).map((p, i) => ({ ...p, big: i > 3 && i % 4 === 0 }));
+    let stones: Spot[] = [], mirages: Spot[] = [];
+    if (isle === 1) {
+        const taken = [lighthouse, start, ...chests];
+        stones = spread(3, 20, taken, (p) => clear(p) && path(p.x, p.y) > 1.6);
+        if (stones.length < 3) return null;
+        // The light takes the short way round.
+        const from = here(TOWN.square), far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
+        const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((o) => o.map((i) => stones[i]));
+        const cost = (o: Spot[]) => far(from, o[0]) + far(o[0], o[1]) + far(o[1], o[2]) + far(o[2], gate);
+        stones = orders.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+        for (const s of stones) for (let j = Math.ceil((s.y - 0.4) * Q); j <= (s.y + 0.1) * Q; j++) for (let i = Math.ceil((s.x - 0.5) * Q); i <= (s.x + 0.5) * Q; i++) bits[j * GW + i] = 1;
+        // A mirror in a narrow place can shut something in. Try another island if so.
+        const again = walk(start, grid), open = (p: Spot) => again[Math.round(p.y * 2) * NW + Math.round(p.x * 2)] >= 0;
+        if (![...chests, ...slimes, { x: lighthouse.x, y: lighthouse.y + 0.5 }, ...stones.map((q) => ({ x: q.x, y: q.y + 1 }))].every(open)) return null;
+        mirages = spread(4, 14, [...taken, ...stones], clear);
+    }
 
     const tufts: Land["tufts"] = [], waves: Land["waves"] = [];
     for (let i = 0; i < 7000; i++) {
@@ -338,5 +374,5 @@ function attempt(seed: number): Land | null {
         else if (q < -0.035 && q > -0.3 && i % 5 === 0 && !onPier(x, y) && h(x - 0.6, y) < -0.03 && h(x + 0.6, y) < -0.03) waves.push({ x, y, v });
     }
     things.sort((a, b) => a.y - b.y);
-    return { seed, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes };
+    return { seed, isle, plan: TOWN, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes, stones, mirages };
 }

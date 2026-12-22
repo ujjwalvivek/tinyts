@@ -9,10 +9,12 @@ import { TILE } from "./land";
 
 /** How far a wall's face hangs over the floor, in tiles. */
 const FACE = 1.25;
-const FLAG = [216, 203, 178], FLAG_B = [198, 184, 164];
+/** Two paints for the floor and one for the walls, for each dungeon. */
+const FLAGS = [[[216, 203, 178], [198, 184, 164], STONE], [[238, 214, 166], [226, 196, 146], [204, 146, 104]]];
 
 export class CellarFloor extends Painting {
-    constructor(private d: Dungeon) { super(DW, DH); }
+    private paints: number[][];
+    constructor(private d: Dungeon, isle: number) { super(DW, DH); this.paints = FLAGS[isle]; }
 
     /** How much of a kind of tile is around a point, less a half: above 0 is inside. */
     private field(x: number, y: number, water: boolean) {
@@ -44,16 +46,16 @@ export class CellarFloor extends Painting {
             if (w > 0) {
                 mix(SEA, 0.62 + (wash - 0.5) * 0.5);
                 // The bank drops away on the far side.
-                if (wet(x, y - 0.34) <= 0) { mix(STONE, 0.75); if (wet(x, y - 0.27) > 0) mix(INKED, 0.18); }
+                if (wet(x, y - 0.34) <= 0) { mix(this.paints[2], 0.75); if (wet(x, y - 0.27) > 0) mix(INKED, 0.18); }
                 else for (const [iso, a] of [[0.16, 0.6], [0.3, 0.38], [0.42, 0.24]]) if (Math.abs(w - iso) < 0.016 && hash(px >> 4, py >> 4) > 0.22) ink = Math.max(ink, a);
                 mix(INKED, 0.06);
-            } else mix(wash > 0.5 ? FLAG : FLAG_B, 0.55 + wash * 0.45);
+            } else mix(this.paints[wash > 0.5 ? 0 : 1], 0.55 + wash * 0.45);
             ink = Math.max(ink, edge(wet, w, 2.8));
             // Shade under the wall's face.
             if (open(x, y - 0.4) <= 0) mix(INKED, 0.13);
         } else {
             const under = open(x, y + FACE);
-            if (under > 0 || open(x, y + FACE * 0.5) > 0) mix(STONE, 0.72);
+            if (under > 0 || open(x, y + FACE * 0.5) > 0) mix(this.paints[2], 0.72);
             ink = edge((a, b) => open(a, b + FACE), under, 3);
         }
         ink = Math.max(ink, edge(open, o, 3.2));

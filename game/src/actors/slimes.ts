@@ -12,7 +12,7 @@ export function makeSlimeArt(s: Sheet) {
 }
 
 type Solid = (x: number, y: number) => boolean;
-export interface Spit { x: number; y: number; vx: number; vy: number; from: { x: number; y: number }; back: boolean; t: number }
+export interface Spit { x: number; y: number; vx: number; vy: number; from: { x: number; y: number }; back: boolean; t: number; /** A bolt of light: only the shield turns it. */ light?: boolean }
 
 /** Anything you can fight. */
 export interface Foe {
@@ -25,7 +25,15 @@ export interface Foe {
     reach: number;
     /** How far its body reaches, for the sword and the hook. */
     girth: number;
+    /** Below the ground, where the sword can't get at it. */
+    under?: boolean;
+    /** Leaves lamp oil behind. */
+    oily?: boolean;
+    /** Falls to its own shot. */
+    spits?: boolean;
     update(dt: number, hero: { x: number; y: number }, solid: Solid, awake: boolean, spit: (s: Spit) => void): void;
+    /** Ran into the shield. */
+    bumped?(fromX: number, fromY: number): void;
     hit(fromX: number, fromY: number): "dead" | "hurt" | "clink";
     /** Caught by the hook: come along, or lose something, or shrug it off. */
     hooked(fromX: number, fromY: number): "come" | "strip" | "stun";
@@ -36,6 +44,7 @@ const SIGHT = 6; // tiles
 
 export class Slime implements Foe {
     hp: number;
+    oily = true;
     private mood: Mood = "rest";
     private t = rand(0, 1.5);
     private vx = 0;

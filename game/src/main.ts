@@ -3,15 +3,21 @@ import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
 import { makeHeroArt } from "./actors/hero";
 import { makeSlimeArt } from "./actors/slimes";
 import { CELL, FEET, FOLK, person, type Facing } from "./art/people";
+import { steady } from "./art/ink";
 import { makeProps } from "./art/props";
 import { Sheet, type Sprite } from "./art/sheet";
 import { makeCellar } from "./art/cellar";
-import { load, type Save } from "./save";
+import { camel, desertLook, makeDesert } from "./art/desert";
+import { makeSea } from "./art/sea";
+import { load, newSave, type Save } from "./save";
 import { Cellar } from "./scenes/cellar";
-import { Play } from "./scenes/play";
+import { Temple } from "./scenes/temple";
+import { Desert } from "./scenes/desert";
+import { Meadow } from "./scenes/meadow";
+import { Sea } from "./scenes/sea";
 import { Stage } from "./scenes/stage";
 import { Title } from "./scenes/title";
-import type { Who } from "./story";
+import { TOWNS } from "./world/town";
 import { makeGrain } from "./world/ground";
 import { makeUi, VIEW } from "./ui";
 
@@ -20,12 +26,14 @@ function makeArt() {
     const people = new Sheet(), things = new Sheet();
     const hero = makeHeroArt(people);
     const slime = makeSlimeArt(people);
-    const folk = {} as Record<Who, Record<Facing, Sprite[]>>;
-    for (const who of ["maren", "finn", "odile"] as const) {
+    const folk: Record<string, Record<Facing, Sprite[]>> = {};
+    for (const who of [...Object.keys(FOLK), "gerald"]) {
         const all = (folk[who] = {} as Record<Facing, Sprite[]>);
-        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => person(g, FOLK[who], f, { breath: b }, b + 60)));
+        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => (who === "gerald" ? (steady(b), camel(g, f, b)) : person(g, FOLK[who], f, { breath: b }, b + 60))));
     }
-    return { hero, slime, folk, props: makeProps(things), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
+    const props = makeProps(things);
+    const looks = [props, desertLook(new Sheet(), TOWNS[1].houses)];
+    return { hero, slime, folk, props, looks, desert: makeDesert(new Sheet()), sea: makeSea(new Sheet()), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
 }
 export type Art = ReturnType<typeof makeArt>;
 
@@ -48,6 +56,7 @@ bindAction("up", ["ArrowUp", "KeyW", "Gamepad12"]);
 bindAction("down", ["ArrowDown", "KeyS", "Gamepad13"]);
 bindAction("slash", ["Space", "KeyJ", "Gamepad2"]);
 bindAction("hook", ["KeyK", "KeyX", "Gamepad1"]);
+bindAction("guard", ["KeyL", "KeyC", "ShiftLeft", "Gamepad4", "Gamepad5"]);
 bindAction("act", ["KeyE", "Enter", "Gamepad0"]);
 bindAction("map", ["KeyM", "Tab", "Gamepad3"]);
 addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Hook", keys: "KeyK" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
@@ -55,14 +64,13 @@ addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", button
 // The seed can come from the address, so a sea can be shared as a link.
 const asked = Number(new URLSearchParams(location.search).get("sea")) || null;
 const saved = load();
-const blank = (seed: number): Save => ({ v: 1, seed, x: 0, y: 0, hp: 4, maxHp: 4, oil: 0, stage: 0, chests: [], chart: "" });
 const go = (run: Save) => {
-    const scene = run.place === "cellar" ? new Cellar(art, run, go) : new Play(art, run, go);
+    const scene = run.place === "sea" ? new Sea(art, run, go) : run.place === "cellar" ? new [Cellar, Temple][run.isle](art, run, go) : new [Meadow, Desert][run.isle](art, run, go);
     scenes.replace(scene);
     // For checks and screenshots: open the page with ?debug.
     if (location.search.includes("debug")) Object.assign(globalThis, { play: scene, drawn: getRendererStats });
 };
-const start = (fresh: boolean) => go(!fresh && saved ? saved : blank(asked ?? 1 + Math.floor(Math.random() * 99999)));
+const start = (fresh: boolean) => go(!fresh && saved ? saved : newSave(asked ?? 1 + Math.floor(Math.random() * 99999)));
 addEventListener("pagehide", () => { const s = scenes.current; if (s instanceof Stage) s.save(); });
 scenes.push(new Title(art, saved && (!asked || asked === saved.seed) ? saved.seed : null, start));
 

@@ -6,7 +6,7 @@ A top-down adventure made with TinyTS. The lighthouse has gone out, every map ha
 
 The town, its people and the story are made by hand. The island around them comes from a seed, so every new game is a different place. Add `?sea=101` to the address to play a certain one.
 
-The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 75 KB zipped.
+The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 98 KB zipped.
 
 ## Run it
 
@@ -23,6 +23,7 @@ npm run game:dev               # http://localhost:3000/game/
 | Walk | Arrows or WASD | Stick or D-pad |
 | Swing the sword | Space or J | X |
 | Throw the hook, once you have it | K or X | B |
+| Hold up the shield, once you have it | L, C or Shift | LB or RB |
 | Talk, open, drink | E or Enter | A |
 | Unfold the map | M or Tab | Y |
 
@@ -30,9 +31,13 @@ Touch screens get on-screen buttons. The game saves by itself.
 
 ## What's there
 
-This is the first of four islands. Find the oil that the slimes drank, light the town's lamps, and look for the lighthouse and Finn's father's four chests. Then go down through the old gate, into the Keeper's cellar.
+There are two islands so far, out of four.
+
+**The meadow.** Find the oil that the slimes drank, light the town's lamps, and look for the lighthouse and Finn's father's four chests. Then go down through the old gate, into the Keeper's cellar.
 
 The rooms of the cellar are drawn by hand, and the seed decides which ones you get, how they join up and where the keys are. Somewhere down there is an anchor on a rope. It swings you across water, pulls crates and keys to you, and takes the saucepans off the crabs. You'll want it for Old Bramble.
+
+**The desert.** With the first lighthouse lit, Finn takes you to sea, over the reef, to a town called Parch. Its light runs on noon, passed from mirror to mirror across the dunes, and somebody has turned the mirrors. Things swim under the sand, and some of the chests aren't there. In the temple you turn statues to steer the light, then find a shield that bends it, which is also how you deal with a scorpion made of glass.
 
 ![Swinging across the water, then fighting Old Bramble](../media/game/dungeon.webp)
 
@@ -42,22 +47,27 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 | ![The hero cuts a slime](../media/game/fight.webp) | ![The harbour and the old gate](../media/game/harbour.webp) |
 | ![Swinging from post to post over the water](../media/game/swing.webp) | ![A crab loses its saucepan to the hook](../media/game/crabs.webp) |
 | ![Old Bramble slams down three roots](../media/game/bramble.webp) | ![The lighthouse, lit again](../media/game/lit.webp) |
+| ![The town of Parch, with its light collected on the square](../media/game/parch.webp) | ![Turning a mirror so the light goes on](../media/game/mirror.webp) |
+| ![Hooking a mast to get the boat over the reef](../media/game/reef.webp) | ![Sending the glass scorpion's light back at it](../media/game/scorpion.webp) |
 | ![The lighthouse at the end of the trail](../media/game/lighthouse.webp) | ![The island on the map screen](../media/game/map.webp) |
 
 ## Find your way around the code
 
 | Where | What |
 | --- | --- |
-| `src/story.ts` | Everything people say |
-| `src/world/town.ts` | The handmade town, as a list of places |
-| `src/world/land.ts` | The seeded island: shore, hills, trail, trees, chests, slimes |
-| `src/world/rooms.ts` | The handmade cellar rooms, drawn with letters |
-| `src/world/dungeon.ts` | Joins rooms into a cellar with keys and locks, and checks that it can be finished |
+| `src/story/` | Everything people say, a file for each island |
+| `src/songs.ts` | The songs written for this game |
+| `src/world/town.ts` | The handmade towns, as lists of places |
+| `src/world/land.ts` | The seeded islands: shore, hills, trail, trees, chests, slimes |
+| `src/world/rooms.ts` | The handmade dungeon rooms, drawn with letters |
+| `src/world/dungeon.ts` | A recipe for each dungeon, how rooms are joined with keys and locks, and a check that it can be finished |
+| `src/world/light.ts` | Beams of light, statues and the shield |
+| `src/world/sea.ts` | The sea between the islands |
 | `src/world/ground.ts`, `cellar.ts` | Paint the island and the cellar, one square at a time |
 | `src/world/explore.ts` | What you've inked in so far |
 | `src/art/` | The pen, the people, the slimes, the props and the lettering |
-| `src/actors/` | The hero, the hook, the slimes, the cellar's creatures and Old Bramble |
-| `src/scenes/` | The title screen, the island and the cellar. `stage.ts` holds what the last two share |
+| `src/actors/` | The hero, the hook, the slimes, everything that bites, and the bosses |
+| `src/scenes/` | The title screen, `island.ts`, `under.ts` for dungeons and `sea.ts`. The rest are the islands and dungeons themselves, and `stage.ts` is what they all share |
 | `src/save.ts` | Saving, in the browser's local storage |
 
-`npm run check` in this folder makes 200 islands and checks that you can walk to everything on each one, then makes 2000 cellars and checks that each can be finished, whatever order you use the keys in.
+`npm run check` in this folder makes 200 of each island and checks that you can walk to everything on each one, sails from one to the next, then makes 2000 of each dungeon and checks that each can be finished, whatever order you use the keys in.

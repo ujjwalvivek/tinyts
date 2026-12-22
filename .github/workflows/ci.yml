@@ -21,7 +21,7 @@ jobs:
             # The game links the engine with file:.., so it builds against the dist made above.
             - name: Install game dependencies
               run: cd game && npm install
-            - name: Check that 200 islands and 2000 dungeons can be finished
+            - name: Check that every island and dungeon can be finished
               run: cd game && npm run check
             - name: Build game (tsc + vite)
               run: cd game && npm run build

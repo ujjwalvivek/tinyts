@@ -10,7 +10,12 @@ const POOL = 42;
 
 export const PAPER = [243, 230, 200];
 export const SEA = [122, 178, 186], STONE = [176, 152, 140], INKED = [43, 37, 54];
-const LAND_A = [186, 200, 140], LAND_B = [158, 184, 126], SAND = [238, 210, 150], HILL = [214, 196, 158], TRACK = [247, 234, 204], EDGE = [112, 140, 96];
+const TRACK = [247, 234, 204];
+/** Each island's paints: two for the land, then the beach, hilltops, cliffs and the edge of the beach. */
+const PAINTS = [
+    { a: [186, 200, 140], b: [158, 184, 126], sand: [238, 210, 150], hill: [214, 196, 158], stone: STONE, edge: [112, 140, 96] },
+    { a: [240, 211, 150], b: [230, 192, 132], sand: [248, 230, 184], hill: [222, 164, 118], stone: [186, 116, 88], edge: [204, 158, 98] },
+];
 
 const ease = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a), 0, 1);
@@ -45,12 +50,12 @@ export const mix = (t: number[], a: number) => {
     col[2] += (t[2] - col[2]) * a;
 };
 
-/** The colour of the chart at a pixel, written into col. scale is pixels per sample, for line widths. */
-function colour(land: Land, px: number, py: number, scale: number) {
+/** The colour of the chart at a pixel, written into col. scale is pixels per sample, for line widths. gx and gy place the paper's grain. */
+export function colour(land: Land, px: number, py: number, scale: number, gx = px, gy = py) {
     col[0] = PAPER[0]; col[1] = PAPER[1]; col[2] = PAPER[2];
-    const x = px / TILE, y = py / TILE;
-    const wash = cloud(px, py);
-    const wx = (px + shakeX(px, py)) / TILE, wy = (py + shakeY(px, py)) / TILE;
+    const x = px / TILE, y = py / TILE, paint = PAINTS[land.isle];
+    const wash = cloud(gx, gy);
+    const wx = (px + shakeX(gx, gy)) / TILE, wy = (py + shakeY(gx, gy)) / TILE;
     const h = land.height(wx, wy);
     const e = 0.5 / TILE;
     const slope = Math.hypot(land.height(wx + e, wy) - land.height(wx - e, wy), land.height(wx, wy + e) - land.height(wx, wy - e)) + 1e-5;
@@ -59,23 +64,23 @@ function colour(land: Land, px: number, py: number, scale: number) {
     if (h > 0) {
         const p = land.hill(x, y), d = land.path(x, y);
         const face = p <= 0 && p > -9 && land.cliff(x, y);
-        if (h < 0.045 && d > -0.2) mix(SAND, 0.75);
-        else mix(wash > 0.5 ? LAND_A : LAND_B, 0.5 + wash * 0.55);
-        if (p > 0) mix(HILL, 0.5);
-        if (face) mix(STONE, 0.62);
+        if (h < 0.045 && d > -0.2) mix(paint.sand, 0.75);
+        else mix(wash > 0.5 ? paint.a : paint.b, 0.5 + wash * 0.55);
+        if (p > 0) mix(paint.hill, 0.5);
+        if (face) mix(paint.stone, 0.62);
         else if (d < 0 && p <= 0) mix(TRACK, 0.9);
-        mix(EDGE, (1 - ease(0.045, 0.058, h)) * ease(0.04, 0.047, h) * 0.4);
+        mix(paint.edge, (1 - ease(0.045, 0.058, h)) * ease(0.04, 0.047, h) * 0.4);
         if (!face && p < 0 && Math.abs(d) < 0.1 && (((px + py * 2) >> 2) % 3)) {
             const s = Math.hypot(land.path(x + e, y) - land.path(x - e, y), land.path(x, y + e) - land.path(x, y - e)) + 1e-5;
             ink = clamp((0.7 + 0.5 * scale - Math.abs(d) / s) / scale, 0, 1) * 0.6;
         }
     } else {
         mix(SEA, 0.24 + 0.68 * ease(-0.17, 0, h) + (wash - 0.5) * 0.45);
-        if (h > -0.1) for (const [iso, a] of RINGS) if (gaps(px + iso * 9000, py) > 0.24) ink = Math.max(ink, line(iso, 1.4) * a);
+        if (h > -0.1) for (const [iso, a] of RINGS) if (gaps(gx + iso * 9000, gy) > 0.24) ink = Math.max(ink, line(iso, 1.4) * a);
     }
     if (h < 0.05 && h > -0.05) ink = Math.max(ink, line(0, 3.2));
     mix(INKED, ink * 0.92);
-    const shade = 1 + (fibre(px, py) - 0.5) * 0.075 + (cloud(px + 99, (py >> 1) + 200) - 0.5) * 0.1;
+    const shade = 1 + (fibre(gx, gy) - 0.5) * 0.075 + (cloud(gx + 99, (gy >> 1) + 200) - 0.5) * 0.1;
     col[0] *= shade; col[1] *= shade; col[2] *= shade;
 }
 const RINGS = [[-0.012, 0.75], [-0.028, 0.5], [-0.05, 0.34], [-0.078, 0.2]];
@@ -124,6 +129,13 @@ function tufts(g: Ctx, land: Land, x0: number, y0: number) {
         const x = t.x * TILE, y = t.y * TILE;
         if (x < x0 - 10 || y < y0 - 12 || x > x0 + SIDE + 10 || y > y0 + SIDE + 12) continue;
         steady(x * 5 + y);
+        if (land.isle === 1) {
+            // Ripples in the sand, a few pebbles, and now and then somebody's lunch.
+            if (t.v < 7) { if (t.v % 2) for (let i = 0; i < 2; i++) pen(g, [[x - 11 + i * 5, y - i * 5], [x - 4 + i * 5, y - 3 - i * 5], [x + 4 + i * 4, y - i * 5], [x + 11, y - 2 - i * 5]], 1.1, "rgba(150,96,58,.6)"); }
+            else if (t.v < 9) { dot(g, x, y, 2.6, 1.8, "#b98a68"); dot(g, x + 6, y + 2, 1.7, 1.2, "#b98a68"); }
+            else { pen(g, [[x - 6, y], [x + 6, y - 3]], 4); pen(g, [[x - 6, y], [x + 6, y - 3]], 2, "#fff6e0"); for (const s of [-1, 1]) dot(g, x + s * 6, y - 1.5 - s * 1.5, 2.3, 2.3, "#fff6e0"); }
+            continue;
+        }
         if (t.v < 7) for (let i = -1; i < 2; i++) pen(g, [[x + i * 3, y], [x + i * 5, y - (i ? 6 : 8)]], 1.2, "#4d6a48");
         else {
             pen(g, [[x, y - 3], [x, y + 2]], 1.1);
@@ -142,7 +154,7 @@ export abstract class Painting {
     /** Squares painted so far, for measuring. */
     painted = 0;
 
-    constructor(w: number, h: number) {
+    constructor(private w: number, private h: number) {
         this.cols = Math.ceil((w * TILE) / SIDE);
         this.rows = Math.ceil((h * TILE) / SIDE);
     }
@@ -182,6 +194,16 @@ export abstract class Painting {
         }
         s.used = this.tick;
         return s;
+    }
+
+    /** The whole painting small, for a map. One pixel is `step` pixels of world. */
+    small(step: number): ImageData {
+        const im = new ImageData(Math.floor((this.w * TILE) / step), Math.floor((this.h * TILE) / step));
+        for (let y = 0, i = 0; y < im.height; y++) for (let x = 0; x < im.width; x++, i += 4) {
+            this.pixel(x * step, y * step, step * 0.55);
+            im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255;
+        }
+        return im;
     }
 
     /** Draw what the camera sees, and paint one nearby square ahead of time. */

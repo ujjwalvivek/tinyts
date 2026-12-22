@@ -10,7 +10,7 @@ export interface Look {
     hair: string;
     skin?: string;
     scarf?: string;
-    style?: "messy" | "bun" | "straw" | "neat";
+    style?: "messy" | "bun" | "straw" | "neat" | "tall";
     apron?: boolean;
     stick?: boolean;
 }
@@ -131,6 +131,8 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
         shape(g, [[hx - 9, hy - 9], [hx - 7, hy - 17], [hx + 7, hy - 17], [hx + 9, hy - 9]], "#e8c676", 2.2, 1, 0);
         hatch(g, hx - 7, hy - 15, 14, 5, 4, 1);
     }
+    // The mayor's hat.
+    if (style === "tall") { shape(g, [[hx - 9, hy - 9], [hx - 10, hy - 31], [hx + 10, hy - 31], [hx + 9, hy - 9]], INK, 2, 1, 0); pen(g, [[hx - 9, hy - 13], [hx + 9, hy - 13]], 4, "#f3bf4a"); shape(g, ring(hx, hy - 9, 17, 4, 16), INK, 2, 1, 0); }
     if (!up) {
         const ex = side ? [hx + 5.5] : [hx - 4.8, hx + 4.8];
         for (const x of ex) {
@@ -151,6 +153,8 @@ export const HERO: Look = { coat: "#4d8088", hair: "#6b4530", scarf: RED };
 export const FOLK: Record<string, Look> = {
     maren: { coat: "#8d6a96", hair: "#ece5d8", style: "bun", stick: true },
     finn: { coat: "#dd9348", hair: "#e6b54e", skin: "#b57a52", style: "straw", scarf: "#44638e" },
+    ossie: { coat: "#a8483c", hair: "#3b3340", skin: "#c98f62", style: "tall", scarf: "#f3bf4a" },
+    tamsin: { coat: "#4f8a80", hair: "#b0532f", skin: "#e8b98c", style: "bun", apron: true },
     odile: { coat: "#5f7fa8", hair: "#3a3044", skin: "#8d5f48", style: "neat", apron: true },
 };
 

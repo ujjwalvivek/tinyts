@@ -1,7 +1,7 @@
 import { blot, CREAM, dot, hatch, INK, pen, RED, ring, shape, steady, wobble, type Ctx, type Pt } from "./ink";
 import type { Sheet, Sprite } from "./sheet";
 import { TILE } from "../world/land";
-import { TOWN, type House } from "../world/town";
+import { TOWNS, type House } from "../world/town";
 
 // Everything that stands still on the island, and the paper the menus are on.
 
@@ -142,7 +142,7 @@ export function makeProps(s: Sheet) {
     let seed = 100;
     const add = (w: number, h: number, ox: number, oy: number, f: (g: Ctx) => void) => { steady(seed++); return s.add(w, h, ox, oy, f); };
     const lots = (n: number, make: (i: number) => Sprite) => Array.from({ length: n }, (_, i) => make(i));
-    const pierW = (TOWN.pier.x1 - TOWN.pier.x0) * TILE;
+    const pierW = (TOWNS[0].pier.x1 - TOWNS[0].pier.x0) * TILE;
     return {
         trees: lots(8, (i) => add(70, 88, 35, 81, (g) => tree(g, i))),
         bushes: lots(3, (i) => add(40, 30, 20, 24, (g) => {
@@ -155,7 +155,7 @@ export function makeProps(s: Sheet) {
             pen(g, [[17, 6], [20, 14], [15, 20]], 1.3);
             hatch(g, 22, 13, 9, 9, 4);
         }),
-        houses: TOWN.houses.map((b) => add(b.w * TILE + 40, 136, b.w * TILE / 2 + 16, 128, (g) => house(g, b))),
+        houses: TOWNS[0].houses.map((b) => add(b.w * TILE + 40, 136, b.w * TILE / 2 + 16, 128, (g) => house(g, b))),
         well: add(74, 84, 37, 74, (g) => {
             shape(g, [[12, 50], [62, 50], [58, 78], [16, 78]], "#b9b0b4", 2.5);
             shape(g, ring(37, 50, 25, 7), "#7ab2ba", 2.3);

@@ -61,6 +61,9 @@ export class Hero {
     private move = "idle";
     private t = 0;
     private push = { x: 0, y: 0, t: 0 };
+    /** Behind the shield, facing dir. */
+    guarding = false;
+    private turned = 0;
     /** Set for one update when the sword is at full reach. */
     striking = false;
     private queued = false;
@@ -75,6 +78,7 @@ export class Hero {
     }
 
     slash() {
+        this.guarding = false;
         if (this.slashing) this.queued = this.t > 0.1;
         else if (this.push.t <= 0) { this.move = "slash"; this.t = 0; }
         else return false;
@@ -84,7 +88,14 @@ export class Hero {
     /** Ready to do something new. */
     get free() { return !this.slashing && this.push.t <= 0; }
     /** Stand with an arm out while the hook is away. */
-    hold(dt: number) { this.move = "throw"; this.t = 0; this.striking = false; this.safe = Math.max(0, this.safe - dt); }
+    hold(dt: number) { this.guarding = false; this.move = "throw"; this.t = 0; this.striking = false; this.safe = Math.max(0, this.safe - dt); }
+
+    /** Would the shield stop something from there? */
+    covers(x: number, y: number) {
+        if (!this.guarding) return false;
+        const [fx, fy] = STEP[this.dir], dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy) || 1;
+        return (dx * fx + dy * fy) / d > 0.35;
+    }
 
     hurt(fromX: number, fromY: number, damage = 1): boolean {
         if (this.safe > 0) return false;
@@ -119,18 +130,22 @@ export class Hero {
             this.t = 0;
             if (this.queued) { this.queued = false; this.slash(); return; }
         }
-        const len = Math.hypot(ix, iy);
+        const len = Math.hypot(ix, iy), was = this.dir;
         if (len > 0.2) {
             if (Math.abs(ix) > Math.abs(iy) + 0.01) this.dir = ix > 0 ? "right" : "left";
             else if (Math.abs(iy) > Math.abs(ix) + 0.01) this.dir = iy > 0 ? "down" : "up";
-            const k = (SPEED * dt) / Math.max(1, len);
+            if (this.dir !== was) this.turned = 0.2;
+            // Behind the shield a tap only turns you, so you can aim without stepping out of the light.
+            this.turned = Math.max(0, this.turned - dt);
+            const k = ((this.guarding ? (this.turned ? 0 : SPEED * 0.42) : SPEED) * dt) / Math.max(1, len);
             slide(this, ix * k, iy * k, solid);
         }
+        if (this.guarding) { this.move = "throw"; this.t = 0; return; }
         const next = len > 0.2 ? "walk" : "idle";
         if (next !== this.move) { this.move = next; this.t = 0; }
     }
 
-    draw(shadow: Sprite) {
+    draw(shadow: Sprite, shield: Record<Facing, Sprite>) {
         const x = this.x * TILE, y = this.y * TILE;
         put(shadow, x, y - 1);
         const flip = this.dir === "left";
@@ -141,8 +156,9 @@ export class Hero {
             const a = { right: 0, down: Math.PI / 2, left: 0, up: -Math.PI / 2 }[this.dir];
             put(this.art.sweeps[i - 1], x + (flip ? -5 : this.dir === "right" ? 5 : 0), y - 18, { angle: a, flip });
         };
-        if (this.dir === "up") sweep();
+        const guard = () => { if (this.guarding) put(shield[f], x + (flip ? -13 : f === "side" ? 13 : 0), y - (f === "up" ? 22 : 13), { flip }); };
+        if (this.dir === "up") { sweep(); guard(); }
         if (!(this.safe > 0 && this.move !== "hurt" && Math.floor(this.safe * 12) % 2)) put(this.art.moves[this.move][f][i], x, y, { flip });
-        if (this.dir !== "up") sweep();
+        if (this.dir !== "up") { sweep(); guard(); }
     }
 }

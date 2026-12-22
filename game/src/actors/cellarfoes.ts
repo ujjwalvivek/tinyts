@@ -14,10 +14,11 @@ export class Thistle implements Foe {
     z = 0;
     reach = 0.6;
     girth = 0.3;
+    spits = true;
     private t: number;
     private mood: "calm" | "full" | "spit" | "shut" = "calm";
     private flash = 0;
-    constructor(private art: Cellar, public x: number, public y: number) { this.t = 0.9 + ((x * 7 + y * 3) % 1.4); }
+    constructor(private looks: Cellar["thistle"], public x: number, public y: number) { this.t = 0.9 + ((x * 7 + y * 3) % 1.4); }
 
     update(dt: number, hero: { x: number; y: number }, _solid: Solid, awake: boolean, spit: (s: Spit) => void) {
         this.flash = Math.max(0, this.flash - dt);
@@ -33,7 +34,7 @@ export class Thistle implements Foe {
     hit() { this.hp--; this.flash = 0.1; this.mood = "shut"; this.t = 0.8; return this.hp <= 0 ? "dead" as const : "hurt" as const; }
     hooked() { this.mood = "shut"; this.t = 2.4; this.flash = 0.1; return "stun" as const; }
     draw(_shadow: Sprite, ink: number, clock: number) {
-        put(this.art.thistle[this.mood][Math.sin(clock * 3 + this.x) > 0 ? 1 : 0], this.x * TILE, this.y * TILE + 6, { alpha: ink, rgb: this.flash > 0 ? FLASH : undefined, scale: this.mood === "full" ? 1.06 : 1 });
+        put(this.looks[this.mood][Math.sin(clock * 3 + this.x) > 0 ? 1 : 0], this.x * TILE, this.y * TILE + 6, { alpha: ink, rgb: this.flash > 0 ? FLASH : undefined, scale: this.mood === "full" ? 1.06 : 1 });
     }
 }
 
@@ -86,6 +87,7 @@ export class Crab implements Foe {
         this.flash = 0.1;
         return --this.hp <= 0 ? "dead" as const : "hurt" as const;
     }
+    bumped() { if (this.mood === "rush") { this.mood = "dizzy"; this.t = 1.3; } }
     hooked() {
         this.mood = "dizzy";
         if (this.pan) { this.pan = false; this.t = 1.5; return "strip" as const; }

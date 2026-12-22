@@ -1,15 +1,16 @@
 // Makes many islands and checks that each one can be played: everything you
-// need can be walked to from the town. Run with `npm run check`.
-import { TOWN } from "../src/world/town";
+// need can be walked to from the town, and you can sail from each to the next. Run with `npm run check`.
+import { TOWNS } from "../src/world/town";
 import { blocked, makeLand, NW, walk } from "../src/world/land";
+import { checkSea, makeSea } from "../src/world/sea";
 
 declare const process: { argv: string[]; exit(code: number): never };
 
 const count = Number(process.argv[2] ?? 200);
 let bad = 0, slowest = 0, sum = 0;
-for (let seed = 1; seed <= count; seed++) {
+for (let seed = 1; seed <= count; seed++) for (const [isle, TOWN] of TOWNS.entries()) {
     const t = performance.now();
-    const land = makeLand(seed);
+    const land = makeLand(seed, isle);
     const ms = performance.now() - t;
     slowest = Math.max(slowest, ms);
     sum += ms;
@@ -22,13 +23,15 @@ for (let seed = 1; seed <= count; seed++) {
     };
     const wrong: string[] = [];
     if (blocked(at(TOWN.hero).x, at(TOWN.hero).y, land.solid)) wrong.push("the hero starts inside something");
-    for (const who of ["maren", "finn", "odile", "gate", "sign"] as const) if (!near(at(TOWN[who]))) wrong.push(`can't reach ${who}`);
+    for (const [who, p] of Object.entries({ ...TOWN.folk, gate: TOWN.gate, sign: TOWN.sign })) if (!near(at(p))) wrong.push(`can't reach ${who}`);
     if (!near(land.lighthouse, 1.5)) wrong.push("can't reach the lighthouse");
     if (steps[Math.round(land.lighthouse.y * 2 + 1) * NW + Math.round(land.lighthouse.x * 2)] < 60) wrong.push("the lighthouse is too close");
     if (land.chests.length < 4 || land.chests.some((c) => !near(c, 0.5))) wrong.push(`chests: ${land.chests.length} of 4`);
     if (land.slimes.length < 12 || land.slimes.some((c) => !near(c, 0.5))) wrong.push(`slimes: ${land.slimes.length}`);
+    if (isle === 1 && (land.stones.length < 3 || land.stones.some((c) => !near({ x: c.x, y: c.y + 0.8 }, 0.5)))) wrong.push("a mirror nobody can turn");
+    if (!isle) wrong.push(...checkSea(makeSea(seed)));
     if (land.height(at(TOWN.boat).x, at(TOWN.boat).y) > 0) wrong.push("the boat is on land");
-    if (wrong.length) { bad++; console.log(`seed ${seed}: ${wrong.join(", ")}`); }
+    if (wrong.length) { bad++; console.log(`island ${isle + 1}, seed ${seed}: ${wrong.join(", ")}`); }
 }
-console.log(`${count - bad} of ${count} islands can be played. ${(sum / count).toFixed(0)} ms each, slowest ${slowest.toFixed(0)} ms.`);
+console.log(`${count * TOWNS.length - bad} of ${count * TOWNS.length} islands can be played and sailed between. ${(sum / count / TOWNS.length).toFixed(0)} ms each, slowest ${slowest.toFixed(0)} ms.`);
 process.exit(bad ? 1 : 0);

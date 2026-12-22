@@ -90,19 +90,20 @@ export class MapScreen {
         }
         this.seen = chart.seen((x, y) => land.height(x, y) > 0);
     }
-    draw(ui: Ui, props: Props, hero: { x: number; y: number }, chests: boolean[], clock: number, stage: number) {
+    draw(ui: Ui, props: Props, hero: { x: number; y: number }, chests: boolean[], clock: number, stage: number, marks: (at: (p: { x: number; y: number }) => readonly [number, number]) => void) {
         const h = 486, w = (h * W) / H, x0 = 480 - w / 2 + 60, y0 = 30, k = h / H;
         drawSprite(this.c, vec2(x0, y0), vec2(w, h));
         const at = (p: { x: number; y: number }) => [x0 + p.x * k, y0 + p.y * k] as const;
         const { land } = this;
         const label = (s: string, p: { x: number; y: number }, dy: number, color: string | Color = INK) => { const [x, y] = at(p); ui.small.draw(s, x, y + dy, color, "center"); };
-        label("Harbour town", { x: land.town.x + 13, y: land.town.y + 13 }, 12);
+        label(land.plan.name, { x: land.town.x + 13, y: land.town.y + 13 }, 12);
+        marks(at);
         if (this.chart.knows(land.lighthouse)) { const [x, y] = at(land.lighthouse); put(props.lighthouses[stage === 4 ? 1 : 0], x, y + 2, { scale: 0.24 }); label("Lighthouse", land.lighthouse, 8); }
         land.chests.forEach((c, i) => { if (this.chart.knows(c)) { const [x, y] = at(c); put(props.chests[chests[i] ? 1 : 0], x, y + 4, { scale: 0.42 }); } });
         const [hx, hy] = at(hero);
         put(props.mark, hx, hy - 3 - Math.abs(Math.sin(clock * 4)) * 5);
         put(ui.compass, 96, 400);
-        ui.bold.draw("Meadow", 34, 40, RED);
+        ui.bold.draw(["Meadow", "Desert"][land.isle], 34, 40, RED);
         ui.text.draw("island", 34, 66, INK);
         ui.text.draw(`${Math.round(this.seen * 100)}% charted`, 34, 106, INK);
         ui.small.draw(`Sea no. ${land.seed}`, 34, 134, INK);
@@ -115,7 +116,7 @@ const CELL = 6.6; // screen pixels per tile on the cellar's map
 /** The cellar on one sheet: rooms you've been in, and doors you still have to come back to. */
 export class CellarMap {
     private c: HTMLCanvasElement;
-    constructor(private plan: Dungeon, private deep: Deep) {
+    constructor(private plan: Dungeon, private deep: Deep, private name: [string, string]) {
         const k = CELL;
         this.c = canvas(DW * k, DH * k, (g) => {
             steady(3);
@@ -123,7 +124,7 @@ export class CellarMap {
             for (const d of plan.doors) {
                 if (!seen(d.a) && !seen(d.b)) continue;
                 const up = d.side === "n" || d.side === "s", [w, h] = up ? [1, 2.4] : [2, 1];
-                const shut = (d.gate === "lock" || d.gate === "boss") && !deep.opened.includes(d.id) || (d.gate === "bars" && !deep.plate);
+                const shut = (d.gate === "lock" || d.gate === "boss") && !deep.opened.includes(d.id) || (d.gate === "bars" && !deep.plate) || (d.gate === "sun" && !deep.lit?.includes(d.a));
                 shape(g, [[(d.x - w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y - h) * k], [(d.x + w) * k, (d.y + h) * k], [(d.x - w) * k, (d.y + h) * k]], shut ? (d.gate === "boss" ? "#6d8f5a" : "#f3bf4a") : "#d8cbb2", 1.8, 1, 0);
             }
             for (const r of plan.rooms) {
@@ -146,8 +147,8 @@ export class CellarMap {
         }
         put(props.mark, x0 + hero.x * k, y0 + hero.y * k - 3 - Math.abs(Math.sin(clock * 4)) * 5);
         put(ui.compass, 96, 400);
-        ui.bold.draw("The Keeper's", 34, 40, RED);
-        ui.text.draw("cellar", 34, 66, INK);
+        ui.bold.draw(this.name[0], 34, 40, RED);
+        ui.text.draw(this.name[1], 34, 66, INK);
         ui.small.draw(`${this.deep.seen.length} of ${this.plan.rooms.length} rooms`, 34, 106, INK);
         ui.small.draw("M to fold", 34, 500, INK);
     }

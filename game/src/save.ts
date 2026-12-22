@@ -1,22 +1,33 @@
 // One save, kept in the browser. If storage is blocked the game still plays.
 
-export interface Save {
-    v: 1;
-    seed: number;
+/** What you've done on one island. */
+export interface Isle {
     x: number;
     y: number;
-    hp: number;
-    maxHp: number;
-    oil: number;
     stage: number;
     chests: boolean[];
     chart: string;
-    /** Where you are. Older saves have none, and were all on the island. */
-    place?: "island" | "cellar";
-    hook?: boolean;
     deep?: Deep;
+    /** Which way each standing mirror faces, and the mirages you've been fooled by. */
+    turns?: number[];
+    fooled?: number[];
 }
-/** What's been done in the cellar. */
+export interface Save {
+    v: 2;
+    seed: number;
+    hp: number;
+    maxHp: number;
+    oil: number;
+    /** Which island you're on, or last left. */
+    isle: number;
+    place: "island" | "cellar" | "sea";
+    hook?: boolean;
+    mirror?: boolean;
+    isles: Isle[];
+    /** Where the boat is, how much of the sea you've seen, and the bottles you've picked up. */
+    sea?: { x: number; y: number; chart: string; bottles: number[] };
+}
+/** What's been done in a dungeon. */
 export interface Deep {
     x: number;
     y: number;
@@ -29,13 +40,29 @@ export interface Deep {
     got: number[];
     cleared: number[];
     seen: number[];
+    /** Rooms whose light puzzle is done. */
+    lit?: number[];
+    /** Which way each room's statues lean, a bit for each. */
+    leans?: Record<number, number>;
 }
 const KEY = "who-put-the-lights-out";
 
+export const newIsle = (): Isle => ({ x: 0, y: 0, stage: 0, chests: [], chart: "" });
+export const newSave = (seed: number): Save => ({ v: 2, seed, hp: 4, maxHp: 4, oil: 0, isle: 0, place: "island", isles: [newIsle()] });
+
+/** The first two parts of the game had one island and kept everything flat. */
+interface First extends Isle { v: 1; seed: number; hp: number; maxHp: number; oil: number; place?: "island" | "cellar"; hook?: boolean }
+export function upgrade(s: Save | First): Save | null {
+    if (typeof s?.seed !== "number") return null;
+    if (s.v === 2) return s;
+    if (s.v !== 1) return null;
+    const { seed, hp, maxHp, oil, place = "island", hook, x, y, stage, chests, chart, deep } = s;
+    return { v: 2, seed, hp, maxHp, oil, isle: 0, place, hook, isles: [{ x, y, stage, chests, chart, deep }] };
+}
+
 export function load(): Save | null {
     try {
-        const s = JSON.parse(localStorage.getItem(KEY) ?? "null");
-        return s?.v === 1 && typeof s.seed === "number" ? s : null;
+        return upgrade(JSON.parse(localStorage.getItem(KEY) ?? "null"));
     } catch {
         return null;
     }

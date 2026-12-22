@@ -1,12 +1,12 @@
+import { HEART, KEY, type DungeonWords, type Told } from "./common";
+
 // What people say on the meadow island. Text and nothing else.
 
 export const NEED = 8;
-/** 0 just woke up, 1 looking for oil, 2 the lamps are lit, 3 has the Keeper's key, 4 the lighthouse is lit. */
-export type Stage = 0 | 1 | 2 | 3 | 4;
 export type Who = "maren" | "finn" | "odile";
 export const NAMES: Record<Who, string> = { maren: "Old Maren", finn: "Finn", odile: "Odile" };
 
-export function talk(who: Who, stage: Stage, oil: number): string[] {
+export function talk(who: Who, { stage, oil }: Told): string[] {
     if (who === "maren") {
         if (stage === 0) return [
             "You're up. Good. Someone put the lights out last night. The lighthouse, our lamps, all of it.",
@@ -25,7 +25,8 @@ export function talk(who: Who, stage: Stage, oil: number): string[] {
         return ["Look at that. You can see all the dust in the whole town.", "But why would a Keeper put out their own light? Finn has a boat, if you want to go and ask."];
     }
     if (who === "finn") {
-        if (stage >= 3) return [stage === 4 ? "Light on the water! I can see the reef now. It's a lot closer than I thought." : "Is that a hook on a rope? You could tow a boat with that. I'm only saying.", "Give me a while to patch her up, and we'll go."];
+        if (stage === 4) return ["Light on the water! I can see the reef now. It's a lot closer than I thought.", "You steer, I'll shout. When we get to the reef, throw your hook at a mast and pull us over."];
+        if (stage === 3) return ["Is that a hook on a rope? You could tow a boat with that. I'm only saying.", "Get the big light on and we'll go."];
         if (stage === 2) return ["Lamps! I can see my own feet again. I'd pictured them bigger.", "The boat's ready when you are, but there's a reef out there and we'd need to be pulled over it."];
         return ["I'd take you out, but there's a reef past the point and no light to see it by.", "My father buried four chests on this island. Then he forgot where, which is just like him."];
     }
@@ -35,36 +36,30 @@ export function talk(who: Who, stage: Stage, oil: number): string[] {
     return ["Every map in my shop went blank when the light did. I'm selling them as minimalist.", "You'll have to walk yours back in. Press M to look at it."];
 }
 
-export const sign = (way: string) => [`Old gate: up the path. Lighthouse: ${way}, follow the trail.`];
 export const LIGHTHOUSE = ["The door is locked and the glass is cold. Knocking achieves nothing, twice.", "Someone has scratched the keeper's name off the plate."];
 export const GATE_SHUT = ["Iron bars, and no keyhole."];
-export const WELL = ["Cold, clean water. You feel better."];
-export const FOUND_HEART = ["A heart, wrapped in sailcloth. You can take one more hit."];
-export const FOUND_INK = ["A bottle of ink. The chart fills in all around you."];
-export const WAKE = {
-    well: ["You wake up by the well. Someone carried you back."],
-    stairs: ["You wake up at the foot of the stairs, with a pan under your head."],
+export const LIGHT_IT = ["The Keeper's key turns. It's a long way up, and somebody has left the lamp clean and full.", "You light it."];
+export const THE_END = ["Far out, past the reef, a second light should have answered. It doesn't.", "Finn is waving from the pier. Or drowning. It's hard to tell with Finn."];
+
+export const CELLAR: DungeonWords = {
+    name: ["The Keeper's", "cellar"],
+    notes: [
+        ["CELLAR. Staff only. That's me. K."],
+        ["Moved the anchor down here so nobody trips on it. Tripped on it. K."],
+        ["The crabs have been in the kitchen again. I've stopped asking for the pans back. K."],
+        ["I water Bramble with lamp oil, a drop a day. It has got very big and it watches the door. Good.", "Its roots come right out if you pull them, so nobody pull them. K."],
+    ],
+    prize: {
+        key: KEY,
+        heart: HEART,
+        hook: ["An anchor on a rope. It's small for a ship and large for a pocket.", "Press K to throw it. It grips posts, and it pulls most things that aren't nailed down."],
+        bosskey: ["A key with thorns on it. Whatever it opens doesn't want to be opened."],
+    },
+    locked: ["Locked. The keyhole is small and smug."],
+    bossLocked: ["Something has grown over this door. The keyhole has thorns."],
+    keeper: [
+        "Under the roots there's a key, and a page in the same hand as the notes.",
+        "\"The light was calling the tide in. Every night, a little higher. So I put them out. All of them. Please don't be helpful. K.\"",
+    ],
     door: ["You wake up outside its door. It has gone back to sleep."],
 };
-
-// ── The cellar ────────────────────────────────────────────────────────────
-
-export const LIGHT_IT = ["The Keeper's key turns. It's a long way up, and somebody has left the lamp clean and full.", "You light it."];
-export const LIT = ["It goes round. You could watch it all night, and that is the job."];
-export const THE_END = ["Far out, past the reef, a second light should have answered. It doesn't.", "That's the end of the meadow island. The desert comes next."];
-export const HOOK = ["An anchor on a rope. It's small for a ship and large for a pocket.", "Press K to throw it. It grips posts, and it pulls most things that aren't nailed down."];
-export const KEY = ["A small key. It smells of oil."];
-export const BOSSKEY = ["A key with thorns on it. Whatever it opens doesn't want to be opened."];
-export const HEART = ["A heart in a jar, pickled. It still counts."];
-export const LOCKED = ["Locked. The keyhole is small and smug."];
-export const BOSS_LOCKED = ["Something has grown over this door. The keyhole has thorns."];
-export const NOTES = [
-    ["CELLAR. Staff only. That's me. K."],
-    ["Moved the anchor down here so nobody trips on it. Tripped on it. K."],
-    ["The crabs have been in the kitchen again. I've stopped asking for the pans back. K."],
-    ["I water Bramble with lamp oil, a drop a day. It has got very big and it watches the door. Good.", "Its roots come right out if you pull them, so nobody pull them. K."],
-];
-export const KEEPER = [
-    "Under the roots there's a key, and a page in the same hand as the notes.",
-    "\"The light was calling the tide in. Every night, a little higher. So I put them out. All of them. Please don't be helpful. K.\"",
-];

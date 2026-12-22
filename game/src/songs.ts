@@ -1,0 +1,31 @@
+import { music } from "@ujjwalvivek/tinyts/core";
+
+// The songs tinyts doesn't come with. A few lines of notes each.
+
+const { melody, song } = music;
+
+/** Out in the dunes: a snaky tune over a lazy drum. */
+export const dunes = () => song({
+    bpm: 84, volume: 0.24, beats: 16,
+    tracks: [
+        { wave: "triangle", volume: 0.9, notes: melody("D4-2 Eb4 F#4 G4-2 F#4 Eb4 D4-3 C4 D4-4 A4-2 Bb4 A4 G4 F#4 G4 A4 F#4-2 Eb4-2 D4-4") },
+        { wave: "square", volume: 0.25, notes: melody(". . D3 A3 . . D3 A3 . . Eb3 Bb3 . . D3 A3 . . G3 D4 . . D3 A3 . . Eb3 Bb3 . . D3 A3") },
+        { wave: "sine", volume: 0.9, notes: melody("D2-3 D2 D2-3 A2 Eb2-3 Eb2 D2-4 G2-3 G2 D2-3 A2 Eb2-3 Eb2 D2-4", { velocity: 0.4 }) },
+    ],
+});
+/** Under the temple: the same tune, afraid of the dark. */
+export const temple = () => song({
+    bpm: 76, volume: 0.24, beats: 16,
+    tracks: [
+        { wave: "sine", volume: 0.8, notes: melody("D5-2 . . Eb5 . D5 . A4-4 . . . . G4-2 . . F#4 . G4 . D4-4 . . . .") },
+        { wave: "triangle", volume: 1, notes: melody("D3 A3 D4 A3 D3 A3 D4 A3 Eb3 Bb3 Eb4 Bb3 D3 A3 D4 A3 G2 D3 G3 D3 G2 D3 G3 D3 Eb3 Bb3 Eb4 Bb3 D3 A3 D4 A3", { velocity: 0.22 }) },
+    ],
+});
+/** On the water. */
+export const sailing = () => song({
+    bpm: 132, volume: 0.22, beats: 24,
+    tracks: [
+        { wave: "square", volume: 0.5, notes: melody("G4-2 B4 D5-2 B4 C5-2 A4 G4-3 E4-2 G4 A4-2 B4 A4-6 G4-2 B4 D5-2 E5 D5-2 B4 A4-3 C5-2 B4 A4-2 F#4 G4-6") },
+        { wave: "triangle", volume: 1, notes: melody("G2-2 D3 D3-2 D3 C3-2 E3 G2-2 D3 C3-2 E3 A2-2 E3 D3-2 A3 D3-2 A3 G2-2 D3 G2-2 D3 G2-2 D3 D3-2 A3 A2-2 E3 D3-2 A3 G2-2 D3 G2-3", { velocity: 0.4 }) },
+    ],
+});

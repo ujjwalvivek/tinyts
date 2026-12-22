@@ -1,61 +1,77 @@
 import { actionPressed, clamp, drawLine, drawSprite, music, playSound, rand, renderParticles, sfx, vec2 } from "@ujjwalvivek/tinyts/core";
 import type { Catch } from "../actors/hook";
 import { STEP } from "../actors/hero";
-import { Slime } from "../actors/slimes";
 import type { Facing } from "../art/people";
 import { put, type Sprite } from "../art/sheet";
 import type { Art } from "../main";
 import type { Save } from "../save";
-import * as story from "../story";
+import * as words from "../story/common";
+import type { Told } from "../story/common";
 import { MapScreen, VIEW } from "../ui";
 import { Chart } from "../world/explore";
 import { Ground } from "../world/ground";
 import { H, makeLand, TILE, W, type Land, type Thing } from "../world/land";
-import { TOWN, type Spot } from "../world/town";
-import { Stage, type Travel } from "./stage";
+import { inTown, type Spot } from "../world/town";
+import { GOLD, Stage, type Travel } from "./stage";
 
-const LAMP = "#f3bf4a";
-interface Folk extends Spot { who: story.Who; face: Facing; flip: boolean }
+export const LAMP = "#f3bf4a";
+export interface Folk extends Spot { who: string; face: Facing; flip: boolean }
+/** Lines that every island has its own version of. */
+export interface IslandWords { NAMES: Record<string, string>; LIGHTHOUSE: string[]; GATE_SHUT: string[]; LIGHT_IT: string[]; THE_END: string[] }
 
-export class Play extends Stage {
+/** An island: a town, the wild around it, a gate that opens, and a lighthouse to light. */
+export abstract class Island extends Stage {
+    protected abstract readonly words: IslandWords;
+    protected abstract talk(who: string, told: Told): string[];
+    protected abstract populate(): void;
+    protected abstract tune(): ReturnType<typeof music.adventure>;
     readonly land: Land;
     readonly chart = new Chart();
     readonly ground: Ground;
     private cut = new Map<Thing, number>();
-    private folk: Folk[];
-    private litAt = -9;
+    protected folk: Folk[];
+    protected litAt = -9;
     private beamAt = -9;
     private shine?: HTMLCanvasElement;
 
     constructor(art: Art, run: Save, travel: Travel) {
-        super("play", art, run, travel, W, H);
-        this.land = makeLand(run.seed);
+        super("island", art, run, travel, W, H);
+        this.land = makeLand(run.seed, run.isle);
         this.ground = new Ground(this.land);
-        if (!run.chests.length) run.chests = this.land.chests.map(() => false);
+        const isle = this.isle, TOWN = this.land.plan;
+        if (!isle.chests.length) isle.chests = this.land.chests.map(() => false);
         const t = (p: Spot) => this.town(p);
-        this.folk = [
-            { ...t(TOWN.maren), who: "maren", face: "down", flip: false },
-            { ...t(TOWN.finn), who: "finn", face: "side", flip: false },
-            { ...t(TOWN.odile), who: "odile", face: "down", flip: false },
-        ];
-        Object.assign(this.hero, run.chart ? { x: run.x, y: run.y } : t(TOWN.hero));
-        if (run.chart) this.chart.unpack(run.chart);
-        this.foes = this.land.slimes.map((s) => new Slime(art.slime, s.x, s.y, s.big));
+        this.folk = Object.entries(TOWN.folk).map(([who, p]) => ({ ...t(p), who, face: who === "finn" ? "side" as const : "down" as const, flip: false }));
+        // First time here: off the boat, or out of bed.
+        Object.assign(this.hero, isle.chart ? { x: isle.x, y: isle.y } : run.isle ? this.landing : t(TOWN.hero));
+        if (isle.chart) this.chart.unpack(isle.chart);
+        this.populate();
         this.camera.pos.set(this.hero.x * TILE, this.hero.y * TILE - 20);
         this.camera.update(0);
     }
 
-    onEnter() { super.onEnter(); this.play(music.adventure({ volume: 0.22, bpm: 88 })); }
+    onEnter() { super.onEnter(); this.play(this.tune()); }
 
-    get chests() { return this.run.chests; }
+    get chests() { return this.isle.chests; }
     solid(x: number, y: number) { return this.land.solid(x, y); }
-    private town(p: Spot): Spot { return { x: p.x + this.land.town.x, y: p.y + this.land.town.y }; }
-    private inTown(p: Spot) { const x = p.x - this.land.town.x, y = p.y - this.land.town.y; return x > 1 && x < 20.5 && y > 3 && y < 16.5; }
+    protected stops(x: number, y: number) { return this.solid(x, y) && this.land.height(x, y) > 0.01; }
+    protected town(p: Spot): Spot { return { x: p.x + this.land.town.x, y: p.y + this.land.town.y }; }
+    protected inTown(p: Spot) { return inTown(this.land.plan, p.x - this.land.town.x, p.y - this.land.town.y); }
+    /** Where the boat puts you down. */
+    get landing(): Spot { const { pier, flip } = this.land.plan; return this.town({ x: flip ? pier.x1 - 2.2 : pier.x0 + 2.2, y: (pier.y0 + pier.y1) / 2 }); }
 
-    protected note() { Object.assign(this.run, { place: "island", x: this.hero.x, y: this.hero.y, chart: this.chart.pack() }); }
-    protected arrive() { this.save(); this.run.place = "cellar"; this.travel(this.run); }
+    protected note() { this.run.place = "island"; Object.assign(this.isle, { x: this.hero.x, y: this.hero.y, chart: this.chart.pack() }); }
+    private to: Save["place"] = "cellar";
+    protected arrive() {
+        this.save();
+        this.run.place = this.to;
+        // Come back by boat and you're on the pier.
+        if (this.to === "sea") Object.assign(this.isle, this.landing);
+        this.travel(this.run);
+    }
+    protected sail() { this.to = "sea"; this.leave(); }
     protected wake() {
-        Object.assign(this.hero, this.town(TOWN.hero));
+        Object.assign(this.hero, this.town(this.land.plan.hero));
         this.camera.pos.set(this.hero.x * TILE, this.hero.y * TILE - 20);
         this.camera.update(0);
     }
@@ -63,38 +79,37 @@ export class Play extends Stage {
     // ── Things to do ──────────────────────────────────────────────────────
 
     /** What the E key would do from here. */
-    private look() {
+    protected look() {
         this.near = null;
-        const h = this.hero, { land } = this;
+        const h = this.hero, { land } = this, TOWN = land.plan;
         const offer = this.offer.bind(this);
         for (const f of this.folk) offer(f, 1.7, 2.2, () => this.chat(f));
         land.chests.forEach((c, i) => { if (!this.chests[i]) offer(c, 1.4, 1.5, () => this.open(i)); });
         const way = (d: number, a: string, b: string) => (Math.abs(d) < 10 ? "" : d > 0 ? a : b);
-        const lx = land.lighthouse.x - land.town.x - 13, ly = land.lighthouse.y - land.town.y - 10;
-        offer(this.town(TOWN.sign), 1.4, 1.6, () => this.say("", story.sign([way(ly, "south", "north"), way(lx, "east", "west")].filter(Boolean).join(" and ") || "nearby")));
-        offer(this.town(TOWN.well), 1.6, 2.8, () => { h.hp = h.maxHp; playSound(sfx.powerup({ volume: 0.25 })); this.say("", story.WELL); });
-        offer({ x: this.town(TOWN.gate).x, y: this.town(TOWN.gate).y + 0.3 }, 1.6, 3.2, () => (this.stage >= 2 ? this.leave() : this.say("", story.GATE_SHUT)));
-        offer({ x: land.lighthouse.x, y: land.lighthouse.y + 0.4 }, 1.6, 2.2, () => (this.stage === 3 ? this.say("", story.LIGHT_IT, () => this.beacon()) : this.say("", this.stage === 4 ? story.LIT : story.LIGHTHOUSE)));
+        const lx = land.lighthouse.x - land.town.x - TOWN.square.x, ly = land.lighthouse.y - land.town.y - 10;
+        offer(this.town(TOWN.sign), 1.4, 1.6, () => this.say("", words.sign([way(ly, "south", "north"), way(lx, "east", "west")].filter(Boolean).join(" and ") || "nearby")));
+        offer(this.town(TOWN.well), 1.6, 2.8, () => { h.hp = h.maxHp; playSound(sfx.powerup({ volume: 0.25 })); this.say("", words.WELL); });
+        offer({ x: this.town(TOWN.gate).x, y: this.town(TOWN.gate).y + 0.3 }, 1.6, 3.2, () => (this.stage >= 2 ? this.leave() : this.say("", this.words.GATE_SHUT)));
+        offer({ x: land.lighthouse.x, y: land.lighthouse.y + 0.4 }, 1.6, 2.2, () => (this.stage === 3 ? this.say("", this.words.LIGHT_IT, () => this.beacon()) : this.say("", this.stage === 4 ? words.LIT : this.words.LIGHTHOUSE)));
     }
 
     private chat(f: Folk) {
         const dx = this.hero.x - f.x, dy = this.hero.y - f.y;
         f.face = Math.abs(dx) > Math.abs(dy) ? "side" : dy > 0 ? "down" : "up";
         f.flip = dx < 0;
-        const lines = story.talk(f.who, this.stage, this.oil);
-        this.say(story.NAMES[f.who], lines, f.who !== "maren" ? undefined : () => {
-            if (this.stage === 0) this.stage = 1;
-            else if (this.stage === 1 && this.oil >= story.NEED) this.light();
-        });
+        this.say(this.words.NAMES[f.who], this.talk(f.who, this.told()), () => this.heard(f.who));
     }
+    protected told(): Told { return { stage: this.stage, oil: this.oil, hook: !!this.run.hook, mirror: !!this.run.mirror, turned: 0 }; }
+    /** After someone has said their piece. */
+    protected heard(_who: string) {}
 
-    private light() {
+    /** The gate opens and the lamps come on. */
+    protected light() {
         this.stage = 2;
-        this.oil -= story.NEED;
         this.litAt = this.clock;
         this.cheer();
         this.camera.shake(3);
-        for (const l of TOWN.lamps.map((p) => this.town(p))) this.burst(l.x, l.y - 1.7, 18, [LAMP, "rgba(232,116,58,0)"], 90);
+        for (const l of this.land.plan.lamps.map((p) => this.town(p))) this.burst(l.x, l.y - 1.7, 18, [LAMP, "rgba(232,116,58,0)"], 90);
     }
 
     /** The end of this island. */
@@ -106,16 +121,16 @@ export class Play extends Stage {
         const l = this.land.lighthouse;
         this.chart.reveal(l.x, l.y, 24);
         this.burst(l.x, l.y - 5, 40, [LAMP, "rgba(243,191,74,0)"], 160);
-        this.say("", story.THE_END);
+        this.say("", this.words.THE_END);
     }
 
     private open(i: number) {
         const c = this.land.chests[i];
         this.chests[i] = true;
         playSound(sfx.powerup({ volume: 0.35 }));
-        this.burst(c.x, c.y - 0.8, 14, [LAMP, "rgba(243,191,74,0)"], 80);
-        if (i % 2 === 0) { this.hero.maxHp++; this.hero.hp = this.hero.maxHp; this.say("", story.FOUND_HEART); }
-        else { this.chart.reveal(c.x, c.y, 20); this.say("", story.FOUND_INK); }
+        this.burst(c.x, c.y - 0.8, 14, GOLD, 80);
+        if (i % 2 === 0) { this.hero.maxHp++; this.hero.hp = this.hero.maxHp; this.say("", words.FOUND_HEART); }
+        else { this.chart.reveal(c.x, c.y, 20); this.say("", words.FOUND_INK); }
     }
 
     // ── The sword and the hook ────────────────────────────────────────────
@@ -143,7 +158,7 @@ export class Play extends Stage {
     }
 
     /** The trees, bushes and rocks near the camera. */
-    private *around(): Generator<Thing> {
+    protected *around(): Generator<Thing> {
         const { x, y } = this.camera.pos, all = this.land.things;
         const top = (y - VIEW.h / 2) / TILE - 1, end = (y + VIEW.h / 2) / TILE + 3, l = (x - VIEW.w / 2) / TILE - 2, r = (x + VIEW.w / 2) / TILE + 2;
         let a = 0, b = all.length;
@@ -159,7 +174,7 @@ export class Play extends Stage {
         const h = this.hero, { land } = this;
         if (actionPressed("map")) {
             const m = new MapScreen(land, this.chart), { ui, props } = this.art;
-            this.map = { draw: () => m.draw(ui, props, h, this.chests, this.clock, this.stage) };
+            this.map = { draw: () => m.draw(ui, props, h, this.chests, this.clock, this.stage, (at) => this.chartMarks(at)) };
             playSound(sfx.blip({ volume: 0.2 }));
             return;
         }
@@ -170,20 +185,26 @@ export class Play extends Stage {
         if (h.striking) this.strike();
         this.chart.reveal(h.x, h.y, 10.5);
 
-        for (const s of this.foes) {
-            if (Math.hypot(s.x - h.x, s.y - h.y) > 16) continue;
-            const kept = (x: number, y: number) => land.solid(x, y) || this.inTown({ x, y });
-            s.update(dt, h, this.inTown(s) ? land.solid : kept, !this.inTown(h), () => {});
-            if (s.z < 15 && Math.hypot(s.x - h.x, (s.y - h.y) * 1.2) < s.reach) this.harm(s.x, s.y);
-        }
+        const kept = (x: number, y: number) => land.solid(x, y) || this.inTown({ x, y });
+        this.prowl(dt, (s) => (this.inTown(s) ? land.solid : kept), !this.inTown(h));
+        this.live(dt);
         this.tidy(dt, h);
     }
+
+    /** What's going on here and on no other island. */
+    protected live(_dt: number) {}
+    /** Things to draw flat on the ground, standing up, and over everything. */
+    protected flat(_soft: (x: number, y: number) => number) {}
+    protected extras(_stand: (p: Spot, s: Sprite, o?: object) => void) {}
+    protected above() {}
+    /** Marks for the map screen; at turns tiles into pixels. */
+    protected chartMarks(_at: (p: Spot) => readonly [number, number]) {}
 
     // ── Drawing ───────────────────────────────────────────────────────────
 
     render() {
-        const { props, folk } = this.art;
-        const { camera: cam, land, hero, clock, chart } = this;
+        const { props } = this.art, folk = this.art.folk as Record<string, Record<Facing, Sprite[]>>;
+        const { camera: cam, land, hero, clock, chart } = this, TOWN = land.plan, look = this.art.looks[land.isle];
         cam.apply();
         this.ground.draw(cam);
         chart.draw(cam);
@@ -194,6 +215,7 @@ export class Play extends Stage {
         const at = (s: Sprite, p: Spot, o = {}) => put(s, p.x * TILE, p.y * TILE, { alpha: soft(p.x, p.y), ...o });
 
         for (const w of land.waves) if (seen(w, 1)) at(props.waves[w.v % 3], { x: w.x + Math.sin(clock * 0.5 + w.v) * 0.25, y: w.y }, { alpha: soft(w.x, w.y) * Math.max(0, Math.sin(clock * 0.9 + w.v * 2.1 + w.x)) * 0.8 });
+        this.flat(soft);
         this.drawTrail();
         for (const s of this.splats) at(s.s, s, { alpha: clamp((9 - s.t) / 3, 0, 1) * 0.8 });
         const pier = this.town({ x: TOWN.pier.x0, y: TOWN.pier.y0 });
@@ -205,33 +227,36 @@ export class Play extends Stage {
         for (const t of this.around()) {
             if (t.kind === "tree") {
                 const hides = Math.abs(t.x - hero.x) < 1 && t.y - hero.y > 0.05 && t.y - hero.y < 2.4;
-                stand(t, props.trees[t.v % 8], { angle: Math.sin(clock * 1.1 + t.x * 0.7) * 0.013, ...(hides && { alpha: 0.45 }) });
-            } else if (t.kind === "rock") stand(t, props.rock);
-            else if (!this.cut.has(t)) stand(t, props.bushes[t.v % 3]);
+                stand(t, look.trees[t.v % 8], { angle: Math.sin(clock * 1.1 + t.x * 0.7) * 0.013, ...(hides && { alpha: 0.45 }) });
+            } else if (t.kind === "rock") stand(t, look.rock);
+            else if (!this.cut.has(t)) stand(t, look.bushes[t.v % 3]);
         }
-        TOWN.houses.forEach((b, i) => stand(this.town(b), props.houses[i]));
+        TOWN.houses.forEach((b, i) => stand(this.town(b), look.houses[i]));
         const lit = this.stage >= 2;
         stand(this.town(TOWN.well), props.well);
         stand(this.town(TOWN.sign), props.sign);
-        stand({ ...this.town(TOWN.gate), y: this.town(TOWN.gate).y + 0.02 }, props.gates[lit ? 1 : 0]);
+        stand({ ...this.town(TOWN.gate), y: this.town(TOWN.gate).y + 0.02 }, look.gates[lit ? 1 : 0]);
         TOWN.lamps.forEach((l, i) => stand(this.town(l), props.lamps[lit && clock - this.litAt > i * 0.25 ? 1 : 0]));
         const boat = this.town(TOWN.boat);
         stand({ x: boat.x, y: boat.y + Math.sin(clock * 1.5) * 0.05 }, props.boat, { angle: Math.sin(clock * 1.2) * 0.02, alpha: soft(pier.x + 3, pier.y) });
         stand(land.lighthouse, props.lighthouses[this.stage === 4 ? 1 : 0]);
         land.chests.forEach((c, i) => stand(c, props.chests[this.chests[i] ? 1 : 0]));
-        const g = this.town({ x: TOWN.garden.x0, y: TOWN.garden.y0 }), gw = TOWN.garden.x1 - TOWN.garden.x0;
-        for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) stand({ x: g.x + 0.35 + i * 0.58, y: g.y + 0.6 + r * 0.66 }, props.crops[r]);
+        const plot = TOWN.garden;
+        const g = this.town({ x: plot?.x0 ?? 0, y: plot?.y0 ?? 0 }), gw = plot ? plot.x1 - plot.x0 : 0;
+        if (plot) for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) stand({ x: g.x + 0.35 + i * 0.58, y: g.y + 0.6 + r * 0.66 }, props.crops[r]);
         for (let x = 0; x < gw - 0.1; x++) { stand({ x: g.x + x + 0.5, y: g.y }, props.fence); stand({ x: g.x + x + 0.5, y: g.y + 2.45 }, props.fence); }
         for (const f of this.folk) stand(f, folk[f.who][f.face][Math.floor(clock * 1.7 + f.x) % 2], { flip: f.flip, alpha: f.who === "finn" ? soft(pier.x + 3, pier.y) : soft(f.x, f.y) });
+        this.extras(stand);
         for (const s of this.foes) if (seen(s)) list.push({ y: s.y, draw: () => s.draw(props.shadow, soft(s.x, s.y), clock) });
         this.small(list);
         list.sort((a, b) => a.y - b.y);
         for (const o of list) o.draw();
-        TOWN.houses.forEach((b, i) => {
+        if (!land.isle) TOWN.houses.forEach((b, i) => {
             const p = this.town(b), t = (clock * 0.35 + i * 0.4) % 1;
             for (const k of [t, (t + 0.5) % 1]) put(props.smoke, (p.x + b.w / 2) * TILE - 38 + Math.sin(k * 5 + i) * 5, (p.y - 3.9) * TILE - k * 34, { alpha: soft(p.x, p.y) * Math.sin(k * Math.PI) * 0.7, scale: 0.5 + k * 0.7 });
         });
         renderParticles();
+        this.above();
         if (this.stage === 4) this.beam();
         this.prompt();
         cam.end();
@@ -241,7 +266,7 @@ export class Play extends Stage {
     /** Paper grain, and the thin lines old charts carry from a compass on the shore. */
     private bearings() {
         this.grain();
-        const c = this.town({ x: 29, y: 15 });
+        const c = this.town({ x: this.land.plan.boat.x + (this.land.plan.flip ? -2.4 : 2.4), y: 15 });
         for (let i = 0; i < 32; i++) {
             const a = (i / 32) * Math.PI * 2;
             drawLine(vec2(c.x * TILE, c.y * TILE), vec2(c.x * TILE + Math.cos(a) * 4600, c.y * TILE + Math.sin(a) * 4600), i % 8 ? "rgba(43,37,54,0.07)" : "rgba(200,64,47,0.16)", i % 8 ? 1 : 1.4);
