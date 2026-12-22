@@ -5,8 +5,9 @@ const sm = new SceneManager();
 const gameScene = new GameScene();
 sm.push(gameScene);
 
-const engine = engineStart({
+engineStart({
     size: { width: 1280, height: 720 },
+    parent: document.querySelector<HTMLElement>("#app") ?? undefined,
     scaleMode: "fit",
     pixelated: true,
     webgpu: true,
@@ -51,14 +52,6 @@ const engine = engineStart({
         sm.render();
     },
 });
-
-const container = document.querySelector("#app");
-if (container) {
-    container.appendChild(engine.canvasManager.canvas);
-    if (engine.overlayCanvas) {
-        container.appendChild(engine.overlayCanvas);
-    }
-}
 
 const unlockHandler = () => {
     unlockAudio();
