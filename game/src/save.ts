@@ -11,6 +11,24 @@ export interface Save {
     stage: number;
     chests: boolean[];
     chart: string;
+    /** Where you are. Older saves have none, and were all on the island. */
+    place?: "island" | "cellar";
+    hook?: boolean;
+    deep?: Deep;
+}
+/** What's been done in the cellar. */
+export interface Deep {
+    x: number;
+    y: number;
+    keys: number;
+    bosskey: boolean;
+    boss: boolean;
+    plate: boolean;
+    /** Ids of doors opened, prizes taken, rooms cleared and rooms seen. */
+    opened: number[];
+    got: number[];
+    cleared: number[];
+    seen: number[];
 }
 const KEY = "who-put-the-lights-out";
 

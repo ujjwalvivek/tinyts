@@ -5,19 +5,18 @@ import { FACE, H, TILE, W, type Land } from "./land";
 // The island painted as one big chart, in squares as you get near them.
 // A square is painted once; a few canvases are reused for all of them.
 
-const SIDE = 256; // screen pixels
-const COLS = Math.ceil((W * TILE) / SIDE);
-const ROWS = Math.ceil((H * TILE) / SIDE);
+export const SIDE = 256; // screen pixels
 const POOL = 42;
 
 export const PAPER = [243, 230, 200];
-const LAND_A = [186, 200, 140], LAND_B = [158, 184, 126], SEA = [122, 178, 186], SAND = [238, 210, 150], HILL = [214, 196, 158], STONE = [176, 152, 140], TRACK = [247, 234, 204], EDGE = [112, 140, 96], INKED = [43, 37, 54];
+export const SEA = [122, 178, 186], STONE = [176, 152, 140], INKED = [43, 37, 54];
+const LAND_A = [186, 200, 140], LAND_B = [158, 184, 126], SAND = [238, 210, 150], HILL = [214, 196, 158], TRACK = [247, 234, 204], EDGE = [112, 140, 96];
 
 const ease = (a: number, b: number, x: number) => {
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
 };
-const hash = (x: number, y: number) => {
+export const hash = (x: number, y: number) => {
     let h = Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -33,14 +32,14 @@ const tiling = (n: number, f: (x: number, y: number) => number) => (x: number, y
     const u = x / n, v = y / n;
     return (f(x, y) * (1 - u) + f(x - n, y) * u) * (1 - v) + (f(x, y - n) * (1 - u) + f(x - n, y - n) * u) * v;
 };
-const fibre = baked(256, tiling(256, (x, y) => noise2D(x / 2.2 + 900, y / 7 + 900, 5) * 0.5 + hash(x, y) * 0.5));
-const cloud = baked(512, tiling(512, (x, y) => fractalNoise2D(x / 46 + 90, y / 46 + 90, 4, 2, 0.5, 23)));
-const shakeX = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 1) - 0.5) * 5));
-const shakeY = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 2) - 0.5) * 5));
+export const fibre = baked(256, tiling(256, (x, y) => noise2D(x / 2.2 + 900, y / 7 + 900, 5) * 0.5 + hash(x, y) * 0.5));
+export const cloud = baked(512, tiling(512, (x, y) => fractalNoise2D(x / 46 + 90, y / 46 + 90, 4, 2, 0.5, 23)));
+export const shakeX = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 1) - 0.5) * 5));
+export const shakeY = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 2) - 0.5) * 5));
 const gaps = baked(512, tiling(512, (x, y) => noise2D(x / 40 + 30, y / 40 + 30, 60)));
 
-const col = [0, 0, 0];
-const mix = (t: number[], a: number) => {
+export const col = [0, 0, 0];
+export const mix = (t: number[], a: number) => {
     col[0] += (t[0] - col[0]) * a;
     col[1] += (t[1] - col[1]) * a;
     col[2] += (t[2] - col[2]) * a;
@@ -134,29 +133,39 @@ function tufts(g: Ctx, land: Land, x0: number, y0: number) {
     }
 }
 
-export class Ground {
+/** A big painting made in squares as you get near them. A square is painted once, and a few canvases are reused for all. */
+export abstract class Painting {
     private pool: { c: HTMLCanvasElement; at: number; used: number }[] = [];
     private tick = 0;
+    private cols: number;
+    private rows: number;
     /** Squares painted so far, for measuring. */
     painted = 0;
 
-    constructor(private land: Land) {}
+    constructor(w: number, h: number) {
+        this.cols = Math.ceil((w * TILE) / SIDE);
+        this.rows = Math.ceil((h * TILE) / SIDE);
+    }
+
+    /** Set col for one pixel. step is pixels per sample. */
+    protected abstract pixel(px: number, py: number, step: number): void;
+    /** Pen work on top, in world pixels. */
+    protected abstract lines(g: Ctx, x0: number, y0: number): void;
 
     private paint(c: HTMLCanvasElement, at: number) {
-        const x0 = (at % COLS) * SIDE, y0 = ((at / COLS) | 0) * SIDE;
+        const x0 = (at % this.cols) * SIDE, y0 = ((at / this.cols) | 0) * SIDE;
         const g = c.getContext("2d")!;
         const n = c.width, step = SIDE / n;
         const im = g.createImageData(n, n);
         const d = im.data;
         for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
-            colour(this.land, x0 + x * step, y0 + y * step, step);
+            this.pixel(x0 + x * step, y0 + y * step, step);
             d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
         }
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.putImageData(im, 0, 0);
         g.setTransform(1 / step, 0, 0, 1 / step, -x0 / step, -y0 / step);
-        cliffs(g, this.land, x0, y0);
-        tufts(g, this.land, x0, y0);
+        this.lines(g, x0, y0);
         this.painted++;
     }
 
@@ -178,15 +187,25 @@ export class Ground {
     /** Draw what the camera sees, and paint one nearby square ahead of time. */
     draw(camera: Camera) {
         this.tick++;
+        const { cols, rows } = this;
         const [hw, hh] = [camera.size.x / 2 / camera.zoom + 8, camera.size.y / 2 / camera.zoom + 8];
         const range = (m: number) => [
-            clamp(Math.floor((camera.pos.x - hw - m) / SIDE), 0, COLS - 1), clamp(Math.floor((camera.pos.x + hw + m) / SIDE), 0, COLS - 1),
-            clamp(Math.floor((camera.pos.y - hh - m) / SIDE), 0, ROWS - 1), clamp(Math.floor((camera.pos.y + hh + m) / SIDE), 0, ROWS - 1),
+            clamp(Math.floor((camera.pos.x - hw - m) / SIDE), 0, cols - 1), clamp(Math.floor((camera.pos.x + hw + m) / SIDE), 0, cols - 1),
+            clamp(Math.floor((camera.pos.y - hh - m) / SIDE), 0, rows - 1), clamp(Math.floor((camera.pos.y + hh + m) / SIDE), 0, rows - 1),
         ];
         const [x0, x1, y0, y1] = range(0);
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) drawSprite(this.square(y * COLS + x).c, vec2(x * SIDE, y * SIDE), vec2(SIDE, SIDE));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) drawSprite(this.square(y * cols + x).c, vec2(x * SIDE, y * SIDE), vec2(SIDE, SIDE));
         const [a0, a1, b0, b1] = range(150);
-        for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) if (!this.pool.some((q) => q.at === y * COLS + x)) return void this.square(y * COLS + x);
+        for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) if (!this.pool.some((q) => q.at === y * cols + x)) return void this.square(y * cols + x);
+    }
+}
+
+export class Ground extends Painting {
+    constructor(private land: Land) { super(W, H); }
+    protected pixel(px: number, py: number, step: number) { colour(this.land, px, py, step); }
+    protected lines(g: Ctx, x0: number, y0: number) {
+        cliffs(g, this.land, x0, y0);
+        tufts(g, this.land, x0, y0);
     }
 }
 

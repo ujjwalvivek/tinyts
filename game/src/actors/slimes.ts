@@ -11,9 +11,30 @@ export function makeSlimeArt(s: Sheet) {
     return out;
 }
 
+type Solid = (x: number, y: number) => boolean;
+export interface Spit { x: number; y: number; vx: number; vy: number; from: { x: number; y: number }; back: boolean; t: number }
+
+/** Anything you can fight. */
+export interface Foe {
+    x: number;
+    y: number;
+    /** Height off the ground, in pixels. */
+    z: number;
+    hp: number;
+    /** How close it has to be to hurt you, in tiles. */
+    reach: number;
+    /** How far its body reaches, for the sword and the hook. */
+    girth: number;
+    update(dt: number, hero: { x: number; y: number }, solid: Solid, awake: boolean, spit: (s: Spit) => void): void;
+    hit(fromX: number, fromY: number): "dead" | "hurt" | "clink";
+    /** Caught by the hook: come along, or lose something, or shrug it off. */
+    hooked(fromX: number, fromY: number): "come" | "strip" | "stun";
+    draw(shadow: Sprite, ink: number, clock: number): void;
+}
+
 const SIGHT = 6; // tiles
 
-export class Slime {
+export class Slime implements Foe {
     hp: number;
     private mood: Mood = "rest";
     private t = rand(0, 1.5);
@@ -30,7 +51,9 @@ export class Slime {
     /** How close it has to be to touch you, in tiles. */
     get reach() { return this.big ? 0.95 : 0.68; }
 
-    update(dt: number, hero: { x: number; y: number }, solid: (x: number, y: number) => boolean, awake: boolean) {
+    get girth() { return this.big ? 0.5 : 0.25; }
+
+    update(dt: number, hero: { x: number; y: number }, solid: Solid, awake: boolean) {
         this.t -= dt;
         this.flash = Math.max(0, this.flash - dt);
         const dx = hero.x - this.x, dy = hero.y - this.y, d = Math.hypot(dx, dy) || 1;
@@ -61,6 +84,13 @@ export class Slime {
         }
     }
 
+    hooked() {
+        this.mood = "hurt";
+        this.vx = this.vy = 0;
+        this.t = 0.5;
+        return this.big ? "stun" as const : "come" as const;
+    }
+
     hit(fromX: number, fromY: number) {
         const d = Math.hypot(this.x - fromX, this.y - fromY) || 1;
         const v = this.big ? 6 : 10;
@@ -70,7 +100,7 @@ export class Slime {
         this.mood = "hurt";
         this.t = 0.26;
         this.flash = 0.09;
-        return this.hp <= 0;
+        return this.hp <= 0 ? "dead" as const : "hurt" as const;
     }
 
     draw(shadow: Sprite, ink: number, clock: number) {

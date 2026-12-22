@@ -11,6 +11,9 @@ const STEP = 4; // screen pixels per pixel of the cover
 const CW = 960 / STEP + 4;
 const CH = 540 / STEP + 4;
 
+/** Uneven paper. Two turned layers of noise, because one alone shows its square grid on a strong colour. */
+const bleed = (x: number, y: number) => noise2D((x + y * 0.6) / 34, (y - x * 0.6) / 34, 8) * 0.6 + noise2D((x - y * 1.7) / 31, (y + x * 1.7) / 31, 4) * 0.4;
+
 export class Chart {
     /** 0 blank to 255 known, softer at the edge of what you've seen. Saved. */
     known = new Uint8Array(EW * EH);
@@ -36,6 +39,17 @@ export class Chart {
                 if (v > this.known[k]) { this.known[k] = v; fresh++; }
             }
         return fresh;
+    }
+
+    /** Learn a room, spreading out from where you came in. */
+    revealBox(x0: number, y0: number, x1: number, y1: number, from: { x: number; y: number }, r: number) {
+        for (let j = Math.max(0, Math.floor(y0 * 2)); j <= Math.min(EH - 1, y1 * 2); j++)
+            for (let i = Math.max(0, Math.floor(x0 * 2)); i <= Math.min(EW - 1, x1 * 2); i++) {
+                const k = j * EW + i, x = i / 2, y = j / 2;
+                const edge = Math.min(x - x0, x1 - x, y - y0, y1 - y) + (noise2D(i / 3, j / 3, 3) - 0.5) * 0.7;
+                const v = clamp(Math.min(edge / 1.1, (r - Math.hypot(x - from.x, y - from.y)) / 2.4), 0, 1) * 255;
+                if (v > this.known[k]) this.known[k] = v;
+            }
     }
 
     /** Let ink soak into known cells near the camera. */
@@ -69,7 +83,7 @@ export class Chart {
             let a = 0;
             if (v < 1) {
                 any = true;
-                const t = clamp((v + v * (1 - v) * (noise2D(px / 13, py / 13, 8) - 0.5) * 2.6 - 0.12) / 0.76, 0, 1);
+                const t = v && clamp((v + v * (1 - v) * (bleed(px, py) - 0.5) * 1.9 - 0.1) / 0.8, 0, 1);
                 a = 1 - t * t * (3 - 2 * t);
                 // Ink pools at the wet edge.
                 const wet = v * (1 - v) * 26;

@@ -22,6 +22,8 @@ export interface Pose {
     breath?: number;
     /** Sword angle in radians from the facing direction. Leave out to keep it away. */
     sword?: number;
+    /** An arm held straight out, for the hook. */
+    throw?: boolean;
     /** Lean towards the facing direction, in pixels. */
     lean?: number;
     hurt?: boolean;
@@ -41,6 +43,7 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
     const swing = moving ? Math.sin(ph) : 0;
     const bob = moving ? Math.abs(Math.cos(ph)) * 2.4 : (pose.breath ?? 0) * 0.9;
     const lean = pose.lean ?? 0;
+    const held = pose.sword ?? (pose.throw ? 0 : undefined);
     const cx = FEET.x + (side ? lean : 0);
     const ground = FEET.y;
     const hipY = ground - 12 - bob;
@@ -63,13 +66,15 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
     const face = side ? 0 : up ? -Math.PI / 2 : Math.PI / 2;
     const shoulder: Pt = [cx + (side ? 0 : up ? 8 : -8), neckY + 5];
     const drawSword = () => {
-        if (pose.sword === undefined) return;
-        const a = face + pose.sword;
+        if (held === undefined) return;
+        const a = face + held;
         const [c, s] = [Math.cos(a), Math.sin(a)];
         const hand: Pt = [shoulder[0] + c * 13, shoulder[1] + 3 + s * 11];
         const at = (along: number, across: number): Pt => [hand[0] + c * along - s * across, hand[1] + s * along + c * across];
-        shape(g, [at(3, -3), at(24, -2.6), at(31, 0), at(24, 2.6), at(3, 3)], "#dfe6e4", 2.2, 1, 0);
-        pen(g, [at(3, -6.5), at(3, 6.5)], 3.6);
+        if (!pose.throw) {
+            shape(g, [at(3, -3), at(24, -2.6), at(31, 0), at(24, 2.6), at(3, 3)], "#dfe6e4", 2.2, 1, 0);
+            pen(g, [at(3, -6.5), at(3, 6.5)], 3.6);
+        }
         limb(g, [shoulder, hand], 5, coat);
         dot(g, hand[0], hand[1], 3.4, 3.4, INK);
         dot(g, hand[0], hand[1], 2.2, 2.2, skin);
@@ -86,7 +91,7 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
         if (!scarf) return;
         const lag = moving ? Math.sin(ph * 2 - 1) * 3 : (pose.breath ?? 0) * 2;
         const back = side ? -1 : up ? 0.35 : 0.8;
-        const reach = moving || pose.sword !== undefined ? 19 : 13;
+        const reach = moving || held !== undefined ? 19 : 13;
         const drop = moving ? 2 : 9;
         const x = cx + back * 7;
         const y = neckY + 2;
@@ -94,7 +99,7 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
     };
 
     if (up) drawSword();
-    if (side) { tail(); if (pose.sword === undefined) arm(cx + 1, -swing); }
+    if (side) { tail(); if (held === undefined) arm(cx + 1, -swing); }
     if (!side && !up) tail();
     if (look.stick) pen(g, [[cx + 15, neckY + 6], [cx + 16, ground]], 3);
 
@@ -105,8 +110,8 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
     if (look.apron && !up) shape(g, [[cx - 5, neckY + 7], [cx + 6, neckY + 7], [cx + 7, hipY + 4], [cx - 6, hipY + 4]], "#fbf3dc", 1.6, 1, 0);
     else if (!up) pen(g, [[cx + (side ? 4 : 0), neckY + 6], [cx + (side ? 5 : 0) + hem, hipY + 4]], 1.4);
     if (!side) {
-        if (!(pose.sword !== undefined && !up)) arm(cx - w, -swing);
-        if (!(pose.sword !== undefined && up)) arm(cx + w, swing);
+        if (!(held !== undefined && !up)) arm(cx - w, -swing);
+        if (!(held !== undefined && up)) arm(cx + w, swing);
     }
 
     // Head
@@ -139,7 +144,7 @@ export function person(g: Ctx, look: Look, facing: Facing, pose: Pose, seed: num
         if (up) tail();
     }
     if (!up) drawSword();
-    if (side && pose.sword === undefined) arm(cx - 1, swing);
+    if (side && held === undefined) arm(cx - 1, swing);
 }
 
 export const HERO: Look = { coat: "#4d8088", hair: "#6b4530", scarf: RED };
@@ -154,6 +159,7 @@ export const HERO_MOVES: Record<string, { poses: Pose[]; fps: number; loop?: boo
     idle: { poses: [{ breath: 0 }, { breath: 0 }, { breath: 1 }, { breath: 1 }], fps: 3.2 },
     walk: { poses: [0, 1, 2, 3, 4, 5].map((i) => ({ step: i / 6, lean: 1.5 })), fps: 11 },
     slash: { poses: [{ sword: -2.1, lean: -2 }, { sword: -0.7, lean: 4 }, { sword: 0.6, lean: 5 }, { sword: 1.4, lean: 3 }], fps: 17, loop: false },
+    throw: { poses: [{ throw: true, lean: 4 }], fps: 1 },
     hurt: { poses: [{ hurt: true, lean: -4 }], fps: 1 },
 };
 

@@ -81,6 +81,11 @@ export class Hero {
         return this.t === 0;
     }
 
+    /** Ready to do something new. */
+    get free() { return !this.slashing && this.push.t <= 0; }
+    /** Stand with an arm out while the hook is away. */
+    hold(dt: number) { this.move = "throw"; this.t = 0; this.striking = false; this.safe = Math.max(0, this.safe - dt); }
+
     hurt(fromX: number, fromY: number, damage = 1): boolean {
         if (this.safe > 0) return false;
         const d = Math.hypot(this.x - fromX, this.y - fromY) || 1;

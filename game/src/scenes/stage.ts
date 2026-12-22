@@ -1,0 +1,283 @@
+import {
+    actionDown, actionPressed, clamp, clear, createCamera, drawRect, drawSprite, emitParticles, gamepadStick, music, playSound, rand, Scene, sfx, vec2, type Camera, type Sequencer,
+} from "@ujjwalvivek/tinyts/core";
+import { Hero, STEP } from "../actors/hero";
+import { Hook } from "../actors/hook";
+import { Slime, type Foe } from "../actors/slimes";
+import { INK } from "../art/ink";
+import { put, type Sprite } from "../art/sheet";
+import type { Art } from "../main";
+import { store, type Save } from "../save";
+import * as story from "../story";
+import { Speech, VIEW } from "../ui";
+import { TILE } from "../world/land";
+import type { Spot } from "../world/town";
+
+export type Travel = (run: Save) => void;
+interface Drop extends Spot { kind: "oil" | "heart"; t: number }
+
+/** What the island and the cellar share: the hero, the sword, the hook, things that drop, talk, and the paper it's all on. */
+export abstract class Stage extends Scene {
+    readonly hero: Hero;
+    readonly hook: Hook;
+    readonly camera: Camera;
+    foes: Foe[] = [];
+    speech: Speech | null = null;
+    map: { draw(): void } | null = null;
+    drops: Drop[] = [];
+    protected scraps: { x: number; y: number; vx: number; vy: number; z: number; vz: number; s: Sprite; t: number }[] = [];
+    protected splats: (Spot & { s: Sprite; t: number })[] = [];
+    protected trail: (Spot & { a: number })[] = [];
+    protected clock = 0;
+    protected freeze = 0;
+    /** Seconds into fainting. */
+    fading = 0;
+    /** Seconds into walking through to the other place, or out of arriving. */
+    private leaving = 0;
+    private arriving = 0.5;
+    private saveIn = 6;
+    protected near: { text: () => void; x: number; y: number } | null = null;
+    protected song: Sequencer | null = null;
+
+    constructor(name: string, protected art: Art, readonly run: Save, protected travel: Travel, w: number, h: number) {
+        super(name);
+        this.hero = new Hero(art.hero);
+        this.hook = new Hook(art.cellar.anchor);
+        this.camera = createCamera({ size: vec2(VIEW.w, VIEW.h), bounds: { pos: vec2(0, 0), size: vec2(w * TILE, h * TILE) } });
+        Object.assign(this.hero, { hp: run.hp, maxHp: run.maxHp });
+    }
+
+    get stage() { return this.run.stage as story.Stage; }
+    set stage(s: story.Stage) { this.run.stage = s; }
+    get oil() { return this.run.oil; }
+    set oil(n: number) { this.run.oil = n; }
+
+    protected play(song: Sequencer) { this.song?.stop(); this.song = song; song.play(); }
+    onEnter() { this.save(); }
+    onExit() { this.song?.stop(); this.save(); }
+
+    /** Write where you are into the run, then keep it. */
+    save() {
+        this.run.hp = this.hero.hp || this.hero.maxHp;
+        this.run.maxHp = this.hero.maxHp;
+        this.note();
+        store(this.run);
+    }
+    protected abstract note(): void;
+    abstract solid(x: number, y: number): boolean;
+
+    say(name: string, pages: string[], done?: () => void) {
+        this.speech = new Speech(this.art.ui, name, pages, () => { this.speech = null; done?.(); this.save(); });
+    }
+    protected offer(p: Spot, r: number, up: number, text: () => void) {
+        const h = this.hero;
+        if (!this.near && Math.hypot(p.x - h.x, (p.y - h.y) * 1.1) < r) this.near = { text, x: p.x, y: p.y - up };
+    }
+    protected leave() { this.leaving = 0.001; playSound(sfx.teleport({ volume: 0.12 })); }
+    protected abstract arrive(): void;
+
+    protected burst(x: number, y: number, count: number, color: [string, string], speed: number) {
+        emitParticles({ pos: vec2(x * TILE, y * TILE), count, life: [0.25, 0.6], speed: [speed * 0.3, speed], size: [3, 6], sizeEnd: [0.5, 1], color, damping: 0.94 });
+    }
+    protected scatter(p: Spot, art: Sprite[], v: number, fx = 0, fy = 0) {
+        for (let i = 0; i < 9; i++) this.scraps.push({ x: p.x + rand(-0.4, 0.4), y: p.y, vx: rand(-2, 2) + fx * 2, vy: rand(-0.8, 0.8) + fy, z: rand(4, 14), vz: rand(50, 130), s: art[v % art.length], t: 0 });
+    }
+
+    // ── Steps every place takes ───────────────────────────────────────────
+
+    /** Talk, fading and pauses. Returns true when the world should stand still. */
+    protected held(dt: number): boolean {
+        this.clock += dt;
+        this.arriving = Math.max(0, this.arriving - dt);
+        if (this.map) {
+            if (actionPressed("map") || actionPressed("act") || actionPressed("slash")) { this.map = null; playSound(sfx.blip({ volume: 0.15 })); }
+            return true;
+        }
+        if (this.leaving) {
+            this.leaving += dt;
+            if (this.leaving > 0.45) { this.leaving = 0; this.arrive(); }
+            return true;
+        }
+        if (this.speech) {
+            if (this.speech.update(dt)) playSound(sfx.blip({ volume: 0.05 }));
+            if (actionPressed("act") || actionPressed("slash")) this.speech.next();
+            return true;
+        }
+        if (this.fading) {
+            const was = this.fading;
+            this.fading += dt;
+            if (was < 1.1 && this.fading >= 1.1) {
+                const h = this.hero;
+                this.hook.drop();
+                Object.assign(h, { hp: h.maxHp, safe: 1, dir: "down" });
+                this.wake();
+                h.update(0.3, 0, 0, (x, y) => this.solid(x, y));
+                this.trail = [];
+            }
+            if (this.fading > 2) { this.fading = 0; this.say("", story.WAKE[this.woke]); }
+            return true;
+        }
+        if (this.freeze > 0) { this.freeze -= dt; return true; }
+        return false;
+    }
+    /** Put the hero somewhere safe after fainting. */
+    protected woke: keyof typeof story.WAKE = "well";
+    /** Put the hero back on their feet somewhere safe. */
+    protected abstract wake(): void;
+
+    /** Read the controls and move. */
+    protected steer(dt: number, solid: (x: number, y: number) => boolean) {
+        const h = this.hero;
+        if (this.hook.busy) { h.hold(dt); return; }
+        if (actionPressed("slash") && h.slash()) playSound(sfx.dash({ volume: 0.16 }));
+        if (this.run.hook && actionPressed("hook") && h.free) { this.hook.fire(h); playSound(sfx.jump({ volume: 0.14 })); h.hold(0); return; }
+        const stick = gamepadStick(0);
+        const ix = Number(actionDown("right")) - Number(actionDown("left")) + (Math.abs(stick.x) > 0.2 ? stick.x : 0);
+        const iy = Number(actionDown("down")) - Number(actionDown("up")) + (Math.abs(stick.y) > 0.2 ? stick.y : 0);
+        h.update(dt, ix, iy, solid);
+        const last = this.trail[this.trail.length - 1];
+        const gap = last ? Math.hypot(h.x - last.x, h.y - last.y) : 9;
+        if (gap > 0.72) { this.trail.push({ x: h.x, y: h.y, a: last ? Math.atan2(h.y - last.y, h.x - last.x) : 0 }); if (this.trail.length > 70) this.trail.shift(); }
+    }
+
+    /** Is this inside the sword's swing? */
+    protected inSwing(p: Spot, r: number) {
+        const h = this.hero, [fx, fy] = STEP[h.dir];
+        const dx = p.x - h.x, dy = p.y - (h.y - 0.2), d = Math.hypot(dx, dy);
+        return d < 1.55 + r && (d < 0.55 + r * 0.5 || (dx * fx + dy * fy) / d > 0.15);
+    }
+    /** Swing at everything alive. Returns true if it met something. */
+    protected fight(): boolean {
+        const h = this.hero;
+        let hit = false;
+        for (const s of [...this.foes]) {
+            if (!this.inSwing(s, s.girth)) continue;
+            hit = true;
+            const was = s.hit(h.x, h.y);
+            if (was === "clink") { playSound(sfx.coin({ volume: 0.18 })); this.burst(s.x, s.y - 0.7, 6, ["#f7ead0", "rgba(247,234,208,0)"], 150); continue; }
+            this.burst(s.x, s.y - 0.5, was === "dead" ? 22 : 10, ["#5f9f7c", "rgba(43,37,54,0)"], was === "dead" ? 190 : 130);
+            if (was === "hurt") playSound(sfx.hit({ volume: 0.3 }));
+            else this.fell(s);
+        }
+        if (hit) { this.freeze = 0.055; this.camera.shake(2.5); }
+        return hit;
+    }
+    protected fell(s: Foe) {
+        const [fx, fy] = STEP[this.hero.dir];
+        playSound(sfx.enemyDeath({ volume: 0.3 }));
+        this.foes.splice(this.foes.indexOf(s), 1);
+        this.splats.push({ x: s.x, y: s.y, s: this.art.props.splats[this.splats.length % 3], t: 0 });
+        if (s instanceof Slime && s.big) for (const a of [-0.8, 0.8]) {
+            const k = new Slime(this.art.slime, s.x, s.y, false);
+            k.hit(s.x - fx + fy * a, s.y - fy + fx * a);
+            k.hp = 2;
+            this.foes.push(k);
+        }
+        else if (s instanceof Slime) this.drops.push({ x: s.x, y: s.y, kind: "oil", t: 0 });
+        else if (rand(0, 1) < 0.5) this.drops.push({ x: s.x, y: s.y, kind: "heart", t: 0 });
+    }
+
+    /** Take a hit from something at x, y. */
+    protected harm(x: number, y: number) {
+        const h = this.hero;
+        if (this.hook.flying || !h.hurt(x, y)) return false;
+        this.hook.drop();
+        playSound(sfx.hit({ volume: 0.45 }));
+        this.camera.shake(6);
+        this.freeze = 0.07;
+        if (h.hp <= 0) { this.fading = 0.001; playSound(sfx.death({ volume: 0.35 })); }
+        return true;
+    }
+
+    /** Things the hook can bring back anywhere: what dropped, and most of what's alive. */
+    protected grab(x: number, y: number) {
+        const h = this.hero;
+        const d = this.drops.find((q) => Math.hypot(q.x - x, q.y - y) < 0.7);
+        if (d) return { kind: "loose" as const, pull: (a: number, b: number) => { d.x = a; d.y = b; return this.drops.includes(d); } };
+        const s = this.foes.find((q) => Math.hypot(q.x - x, q.y - 0.2 - y) < q.girth + 0.42);
+        if (!s) return null;
+        const was = s.hooked(h.x, h.y);
+        this.freeze = 0.05;
+        this.burst(s.x, s.y - 0.5, 8, ["#f7ead0", "rgba(247,234,208,0)"], 120);
+        if (was === "stun") return { kind: "stop" as const };
+        if (was === "strip") { this.stripped(s); return { kind: "stop" as const }; }
+        return { kind: "loose" as const, pull: (a: number, b: number) => { if (!this.solid(a, b)) { s.x = a; s.y = b; } return this.foes.includes(s); } };
+    }
+    protected stripped(_s: Foe) {}
+    protected ring(note: string) {
+        if (note === "catch") playSound(sfx.coin({ volume: 0.16 }));
+        if (note === "clink") playSound(sfx.bounce({ volume: 0.2 }));
+        if (note === "land") playSound(sfx.land({ volume: 0.22 }));
+    }
+
+    /** Drops, scraps, splats, the camera and the save. */
+    protected tidy(dt: number, look: Spot) {
+        const h = this.hero;
+        for (const d of [...this.drops]) {
+            d.t += dt;
+            const dx = h.x - d.x, dy = h.y - d.y, r = Math.hypot(dx, dy) || 1;
+            if (d.t > 0.35 && r < 2.2) { d.x += (dx / r) * dt * 8; d.y += (dy / r) * dt * 8; }
+            if (d.t > 0.35 && r < 1) {
+                this.drops.splice(this.drops.indexOf(d), 1);
+                playSound(sfx.coin({ volume: 0.3 }));
+                if (d.kind === "oil") this.oil++;
+                else h.hp = Math.min(h.maxHp, h.hp + 1);
+            }
+        }
+        for (const s of this.scraps) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z = Math.max(0, s.z + s.vz * dt); s.vz -= 330 * dt; if (!s.z) s.vx = s.vy = 0; }
+        this.scraps = this.scraps.filter((s) => s.t < 1.1);
+        for (const s of this.splats) s.t += dt;
+        this.splats = this.splats.filter((s) => s.t < 9);
+        this.camera.follow(vec2(look.x * TILE, look.y * TILE - 20), { deadZone: vec2(18, 12), speed: 5 });
+        this.camera.update(dt);
+        if ((this.saveIn -= dt) < 0) { this.saveIn = 6; this.save(); }
+    }
+
+    // ── Drawing ───────────────────────────────────────────────────────────
+
+    protected grain() {
+        const { x, y } = this.camera.pos, n = 512;
+        for (let j = Math.floor((y - 280) / n); j * n < y + 280; j++) for (let i = Math.floor((x - 490) / n); i * n < x + 490; i++) drawSprite(this.art.grain, vec2(i * n, j * n), vec2(n, n));
+    }
+    protected drawTrail() {
+        this.trail.forEach((d, i) => put(this.art.props.dash, d.x * TILE, d.y * TILE, { angle: d.a, alpha: Math.min(0.85, i / 25) }));
+    }
+    /** Add drops, scraps and the hero to what's drawn back to front. */
+    protected small(list: { y: number; draw: () => void }[]) {
+        const { props } = this.art, h = this.hero;
+        for (const d of this.drops) list.push({ y: d.y, draw: () => { put(props.shadow, d.x * TILE, d.y * TILE, { scale: 0.5 }); put(d.kind === "oil" ? props.oil : props.heart, d.x * TILE, d.y * TILE - Math.abs(Math.sin(d.t * 4)) * 7); } });
+        for (const s of this.scraps) list.push({ y: s.y, draw: () => put(s.s, s.x * TILE, s.y * TILE - s.z, { alpha: clamp((1.1 - s.t) * 3, 0, 1), angle: s.vx + s.t * 6 }) });
+        list.push({ y: h.y, draw: () => { if (h.dir === "up") this.hook.draw(h); h.draw(props.shadow); if (h.dir !== "up") this.hook.draw(h); } });
+    }
+    protected prompt() {
+        if (!this.near || this.speech) return;
+        const { ui } = this.art, y = this.near.y * TILE - 34 + Math.sin(this.clock * 4) * 2;
+        put(ui.key, this.near.x * TILE - 18, y);
+        ui.bold.draw("E", this.near.x * TILE, y + 10, INK, "center");
+    }
+
+    protected overlay() {
+        const { props, ui } = this.art, h = this.hero;
+        const veil = Math.max(this.leaving / 0.4, this.arriving / 0.5, this.fading ? Math.sin(clamp(this.fading / 2.2, 0, 1) * Math.PI) * 1.5 : 0);
+        if (veil > 0) drawRect(vec2(0, 0), vec2(VIEW.w, VIEW.h), `rgba(243,230,200,${Math.min(1, veil)})`);
+        if (this.map) {
+            clear("#f1e4c6");
+            for (const x of [0, 512]) for (const y of [0, 512]) drawSprite(this.art.grain, vec2(x, y), vec2(512, 512));
+            this.map.draw();
+            return;
+        }
+        put(ui.hearts[clamp(h.maxHp - 4, 0, ui.hearts.length - 1)], 12, 10);
+        for (let i = 0; i < h.maxHp; i++) put(i < h.hp ? props.heart : props.noHeart, 38 + i * 30, 39, { scale: h.hp === 1 && i === 0 ? 1 + Math.sin(this.clock * 9) * 0.08 : 1 });
+        this.panel();
+        this.speech?.draw(props, this.clock);
+    }
+    /** The corner opposite the hearts. */
+    protected panel() {
+        if (this.stage === 0) return;
+        const { props, ui } = this.art;
+        put(ui.oil, VIEW.w - 108, 10);
+        put(props.oil, VIEW.w - 84, 43, { scale: 0.95 });
+        ui.text.draw(this.stage === 1 ? `${this.oil}/${story.NEED}` : `${this.oil}`, VIEW.w - 64, 25, INK);
+    }
+    protected cheer() { music.victory({ volume: 0.4 }).play(); }
+}

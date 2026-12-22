@@ -5,8 +5,11 @@ import { makeSlimeArt } from "./actors/slimes";
 import { CELL, FEET, FOLK, person, type Facing } from "./art/people";
 import { makeProps } from "./art/props";
 import { Sheet, type Sprite } from "./art/sheet";
-import { load } from "./save";
+import { makeCellar } from "./art/cellar";
+import { load, type Save } from "./save";
+import { Cellar } from "./scenes/cellar";
 import { Play } from "./scenes/play";
+import { Stage } from "./scenes/stage";
 import { Title } from "./scenes/title";
 import type { Who } from "./story";
 import { makeGrain } from "./world/ground";
@@ -22,7 +25,7 @@ function makeArt() {
         const all = (folk[who] = {} as Record<Facing, Sprite[]>);
         for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => person(g, FOLK[who], f, { breath: b }, b + 60)));
     }
-    return { hero, slime, folk, props: makeProps(things), ui: makeUi(new Sheet()), grain: makeGrain() };
+    return { hero, slime, folk, props: makeProps(things), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
 }
 export type Art = ReturnType<typeof makeArt>;
 
@@ -44,21 +47,23 @@ bindAction("right", ["ArrowRight", "KeyD", "Gamepad15"]);
 bindAction("up", ["ArrowUp", "KeyW", "Gamepad12"]);
 bindAction("down", ["ArrowDown", "KeyS", "Gamepad13"]);
 bindAction("slash", ["Space", "KeyJ", "Gamepad2"]);
+bindAction("hook", ["KeyK", "KeyX", "Gamepad1"]);
 bindAction("act", ["KeyE", "Enter", "Gamepad0"]);
 bindAction("map", ["KeyM", "Tab", "Gamepad3"]);
-addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
+addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Hook", keys: "KeyK" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
 
 // The seed can come from the address, so a sea can be shared as a link.
 const asked = Number(new URLSearchParams(location.search).get("sea")) || null;
 const saved = load();
-const start = (fresh: boolean) => {
-    const old = !fresh && saved ? saved : null;
-    const play = new Play(art, old?.seed ?? asked ?? 1 + Math.floor(Math.random() * 99999), old);
-    scenes.replace(play);
-    addEventListener("pagehide", () => play.save());
+const blank = (seed: number): Save => ({ v: 1, seed, x: 0, y: 0, hp: 4, maxHp: 4, oil: 0, stage: 0, chests: [], chart: "" });
+const go = (run: Save) => {
+    const scene = run.place === "cellar" ? new Cellar(art, run, go) : new Play(art, run, go);
+    scenes.replace(scene);
     // For checks and screenshots: open the page with ?debug.
-    if (location.search.includes("debug")) Object.assign(globalThis, { play, drawn: getRendererStats });
+    if (location.search.includes("debug")) Object.assign(globalThis, { play: scene, drawn: getRendererStats });
 };
+const start = (fresh: boolean) => go(!fresh && saved ? saved : blank(asked ?? 1 + Math.floor(Math.random() * 99999)));
+addEventListener("pagehide", () => { const s = scenes.current; if (s instanceof Stage) s.save(); });
 scenes.push(new Title(art, saved && (!asked || asked === saved.seed) ? saved.seed : null, start));
 
 for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => unlockAudio(), { once: true });

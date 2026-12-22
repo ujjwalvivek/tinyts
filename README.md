@@ -11,11 +11,12 @@ A small 2D game engine for the browser, written in TypeScript. It draws with Web
 
 [Play Who Put the Lights Out?](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
 
-**Who Put the Lights Out?** is an island adventure where the map inks itself in as you walk. The town is made by hand, the island around it comes from a seed, and it loads no image, font or sound files. Its code is in [`game/`](https://github.com/ujjwalvivek/tinyts/tree/main/game).
+**Who Put the Lights Out?** is an island adventure where the map inks itself in as you walk. The town is made by hand, the island and its dungeon come from a seed, and it loads no image, font or sound files. Its code is in [`game/`](https://github.com/ujjwalvivek/tinyts/tree/main/game).
 
 | | |
 | --- | --- |
 | ![The town with its lamps lit](media/game/town.webp) | ![The harbour and the old gate](media/game/harbour.webp) |
+| ![Swinging over the water in the dungeon](media/game/swing.webp) | ![Old Bramble, the first boss](media/game/bramble.webp) |
 | ![The lighthouse at the end of the trail](media/game/lighthouse.webp) | ![The island on the map screen](media/game/map.webp) |
 
 ## Quick start
