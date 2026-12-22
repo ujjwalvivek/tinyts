@@ -1,4 +1,8 @@
-/** Unique numeric identifier for an entity in the ECS registry. */
+/**
+ * Unique numeric identifier for an entity in the ECS registry.
+ * Ids are never reused, so an id kept after its entity was destroyed never
+ * points at a newer entity.
+ */
 export type Entity = number;
 
 /** Marker interface for component types. */
@@ -38,6 +42,34 @@ function getComponentTypeId(cls: Function): number {
 
 type ComponentCallback = (entity: Entity, component: any) => void;
 
+/** Most components kept per type for reuse by `obtain()`. */
+const MAX_POOLED = 1024;
+
+interface ViewKeyNode {
+    next: Map<unknown, ViewKeyNode>;
+    key?: string | null;
+}
+
+function splitQuery(args: any[]): {
+    withClasses: (new (...args: any[]) => any)[];
+    withoutClasses: Function[];
+} {
+    if (args[0] && typeof args[0] === "object" && "with" in args[0]) {
+        const config = args[0] as QueryConfig;
+        return { withClasses: config.with, withoutClasses: config.without || [] };
+    }
+    return { withClasses: args, withoutClasses: [] };
+}
+
+/** Canonical cache key for a query: sorted component type ids. */
+function buildQueryKey(args: any[]): string | null {
+    const { withClasses, withoutClasses } = splitQuery(args);
+    if (withClasses.length === 0) return null;
+    const withIds = withClasses.map((cls) => getComponentTypeId(cls)).sort((a, b) => a - b);
+    const withoutIds = withoutClasses.map((cls) => getComponentTypeId(cls)).sort((a, b) => a - b);
+    return `with:${withIds.join(",")}|without:${withoutIds.join(",")}`;
+}
+
 /**
  * Central ECS registry that manages entities, components, views, and hierarchy.
  *
@@ -45,7 +77,6 @@ type ComponentCallback = (entity: Entity, component: any) => void;
  */
 export class Registry {
     private nextEntityId: Entity = 1;
-    private readonly freeList: Entity[] = [];
     private readonly entities = new Set<Entity>();
     private readonly components = new Map<number, Map<Entity, any>>();
     private readonly viewCache = new Map<string, Set<Entity>>();
@@ -56,6 +87,9 @@ export class Registry {
         { with: any[]; without?: any[] }
     >();
     private readonly componentPools = new Map<number, any[]>();
+    /** view() argument lists already seen, so a repeated query builds no key. */
+    private readonly viewKeys: ViewKeyNode = { next: new Map() };
+    private readonly configKeys = new WeakMap<object, string | null>();
 
     // Event hook mappings
     private readonly addListeners = new Map<number, Set<ComponentCallback>>();
@@ -71,14 +105,16 @@ export class Registry {
     >();
     private readonly typeNameIds = new Map<number, string>();
 
-    /** Create a new entity, reusing a recycled ID when available. */
+    /** Create a new entity. Ids count up and are never reused. */
     createEntity(): Entity {
-        const entity =
-            this.freeList.length > 0
-                ? this.freeList.pop()!
-                : this.nextEntityId++;
+        const entity = this.nextEntityId++;
         this.entities.add(entity);
         return entity;
+    }
+
+    /** True while the entity exists; false once it has been destroyed. */
+    isAlive(entity: Entity): boolean {
+        return this.entities.has(entity);
     }
 
     /** Destroy an entity, removing all its components and hierarchy links. */
@@ -116,12 +152,7 @@ export class Registry {
                     }
                 }
 
-                let pool = this.componentPools.get(typeId);
-                if (!pool) {
-                    pool = [];
-                    this.componentPools.set(typeId, pool);
-                }
-                pool.push(component);
+                this.release(typeId, component);
             }
         }
 
@@ -132,7 +163,25 @@ export class Registry {
             }
         }
 
-        this.freeList.push(entity);
+    }
+
+    /**
+     * Keep a removed component for `obtain()` to reuse. Only components with
+     * `init()` or `reset()` are kept, since others couldn't be given new values.
+     */
+    private release(typeId: number, component: any): void {
+        if (
+            !component ||
+            (typeof component.init !== "function" &&
+                typeof component.reset !== "function")
+        )
+            return;
+        let pool = this.componentPools.get(typeId);
+        if (!pool) {
+            pool = [];
+            this.componentPools.set(typeId, pool);
+        }
+        if (pool.length < MAX_POOLED) pool.push(component);
     }
 
     /** Attach a component instance to an entity, triggering onAdded listeners. */
@@ -198,12 +247,7 @@ export class Registry {
                 }
             }
 
-            let pool = this.componentPools.get(typeId);
-            if (!pool) {
-                pool = [];
-                this.componentPools.set(typeId, pool);
-            }
-            pool.push(component);
+            this.release(typeId, component);
             this.updateEntityInCaches(entity);
         }
     }
@@ -385,26 +429,8 @@ export class Registry {
     view(...args: any[]): Entity[] {
         if (args.length === 0) return [];
 
-        let withClasses: (new (...args: any[]) => any)[] = [];
-        let withoutClasses: Function[] = [];
-
-        if (args[0] && typeof args[0] === "object" && "with" in args[0]) {
-            const config = args[0] as { with: any[]; without?: any[] };
-            withClasses = config.with;
-            withoutClasses = config.without || [];
-        } else {
-            withClasses = args as any[];
-        }
-
-        if (withClasses.length === 0) return [];
-
-        const withIds = withClasses
-            .map((cls) => getComponentTypeId(cls))
-            .sort((a, b) => a - b);
-        const withoutIds = withoutClasses
-            .map((cls) => getComponentTypeId(cls))
-            .sort((a, b) => a - b);
-        const queryKey = `with:${withIds.join(",")}|without:${withoutIds.join(",")}`;
+        const queryKey = this.queryKeyFor(args);
+        if (queryKey === null) return [];
 
         let cached = this.viewCache.get(queryKey);
         if (cached !== undefined) {
@@ -419,6 +445,7 @@ export class Registry {
         }
 
         // First query: build Set and snapshot
+        const { withClasses, withoutClasses } = splitQuery(args);
         cached = new Set<Entity>();
         this.viewCache.set(queryKey, cached);
         this.viewQueries.set(queryKey, {
@@ -426,12 +453,20 @@ export class Registry {
             without: withoutClasses,
         });
 
-        const firstTypeId = withIds[0];
-        const firstStore = this.components.get(firstTypeId);
+        // Walk the smallest store and check the rest of the components.
+        let firstStore: Map<Entity, any> | undefined;
+        for (const cls of withClasses) {
+            const store = this.components.get(getComponentTypeId(cls));
+            if (!store || store.size === 0) {
+                firstStore = undefined;
+                break;
+            }
+            if (!firstStore || store.size < firstStore.size) firstStore = store;
+        }
         if (firstStore) {
             for (const entity of firstStore.keys()) {
                 let match = true;
-                for (let i = 1; i < withClasses.length; i++) {
+                for (let i = 0; i < withClasses.length; i++) {
                     if (!this.hasComponent(entity, withClasses[i])) {
                         match = false;
                         break;
@@ -454,6 +489,30 @@ export class Registry {
         const snapshot = [...cached];
         this.viewCacheSnapshot.set(queryKey, snapshot);
         return snapshot;
+    }
+
+    /** Key for a view() call, found without allocating once the call was seen before. */
+    private queryKeyFor(args: any[]): string | null {
+        const first = args[0];
+        if (first && typeof first === "object" && "with" in first) {
+            let key = this.configKeys.get(first);
+            if (key === undefined) {
+                key = buildQueryKey(args);
+                if (key !== null) this.configKeys.set(first, key);
+            }
+            return key;
+        }
+        let node = this.viewKeys;
+        for (let i = 0; i < args.length; i++) {
+            let next = node.next.get(args[i]);
+            if (!next) {
+                next = { next: new Map() };
+                node.next.set(args[i], next);
+            }
+            node = next;
+        }
+        if (node.key === undefined) node.key = buildQueryKey(args);
+        return node.key;
     }
 
     /**
@@ -491,7 +550,6 @@ export class Registry {
         this.componentPools.clear();
         this.addListeners.clear();
         this.removeListeners.clear();
-        this.freeList.length = 0;
         this.nextEntityId = 1;
     }
 }
