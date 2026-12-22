@@ -206,7 +206,7 @@ export {
     AudioHandle,
     getAudioManager,
 } from "./audio/audio";
-export { Sequencer, Pattern, midiToFreq } from "./audio/audio";
+export { Sequencer, Pattern, midiToFreq, updateSequencers } from "./audio/audio";
 export { Voice } from "./audio/audio";
 export type {
     SoundParams,
@@ -283,6 +283,7 @@ export type { ColorStop, Point2D } from "./render/procedural";
 export * as assets from "./plugins/assets";
 export * as fx from "./plugins/particlePresets";
 export * as sfx from "./plugins/audioPresets";
+export * as music from "./plugins/musicPresets";
 
 export { Registry, Parent, Children } from "./core/ecs";
 export type { Entity, Component, QueryConfig } from "./core/ecs";
