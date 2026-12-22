@@ -9,7 +9,7 @@
 
 A tiny, fast, TypeScript-first 2D web game engine.
 
-**~44 KB gzipped** with all three renderers (~146 KB minified), **~30 KB gzipped** for the Canvas2D-only core - zero runtime dependencies.
+**~49 KB gzipped** with all three renderers (~160 KB minified), **~34 KB gzipped** for the Canvas2D-only core - zero runtime dependencies.
 Lightweight. Performant. Reliable.
 
 ## Quick Start
@@ -157,23 +157,36 @@ For how the loop, renderers, text, input, audio and ECS work inside, read [How T
 | Game Loop            | Fixed-timestep with accumulator, alpha interpolation, frame clamping        |
 | Rendering            | Unified interface, WebGPU → WebGL2 → Canvas2D, pick your own mix           |
 | Input                | Bitmask state tracking, action mapping, gamepad, touch, keyboard and mouse  |
-| Audio                | Full ADSR synth, voice stealing, groups, spatial audio, sequencer           |
-| Physics              | Swept AABB, tilemap collision, spatial grid, verlet    |
+| Audio                | Full ADSR synth, voice stealing, groups, spatial audio, sequencer, ready-made songs |
+| Physics              | Swept AABB, tilemap collision, spatial grid, verlet                         |
+| Tilemaps & levels    | ASCII or grid maps, image tiles with variants, cave/dungeon/platformer generators, seeded `createRng` |
 | ECS                  | View caching, component pooling, hierarchy, serialization, event hooks      |
-| Particles            | Object pooling, emitter lifecycle, shapes, additive blending, prewarm       |
+| Particles            | Pooling, glow/streak/rect/sprite shapes, additive blending on every renderer, spawn areas, `fx` presets |
 | API Ergonomics       | Dead-simple global helpers _plus_ full OOP access for power users           |
+
+### Made in code, ready to use
+
+Nothing in these needs an asset file. Each one makes something you can copy straight into a game:
+
+| Tool | What you get |
+| ---- | ------------ |
+| [Tileset Maker](https://tinyts.ujjwalvivek.com/examples/procedural-tiles/) | An 11-tile 16px tileset in four styles, as a PNG or the code that draws it |
+| [Character Maker](https://tinyts.ujjwalvivek.com/examples/sprites/) | A 4-direction walking sprite sheet from a seed, with the `SpriteAnimation` setup |
+| [Effect Maker](https://tinyts.ujjwalvivek.com/examples/particle-lab/) | 12 effects (explosion, fire, hit, pickup, heal, rain, snow…) as a `playEffect(x, y)` function |
+| [Level Generator](https://tinyts.ujjwalvivek.com/examples/tilemap-patterns/) | A playable dungeon, cave or platformer level from one call |
+| [Sound Lab](https://tinyts.ujjwalvivek.com/examples/sound-lab/) and [Sequencer Lab](https://tinyts.ujjwalvivek.com/examples/sequencer-lab/) | A `playSound({...})` line, or one of 7 ready-made songs (`music.adventure().play()`) as code |
 
 ### Which renderer do I get?
 
 | Import                                                   | Tried in order                 | Size (gzip) |
 | -------------------------------------------------------- | ------------------------------ | ----------- |
-| `@ujjwalvivek/tinyts` or `dist/tinyts.js` (default)       | WebGPU → WebGL2 → Canvas2D     | ~44 KB      |
-| `@ujjwalvivek/tinyts` with `webgl: true`                 | WebGL2 → Canvas2D              | ~44 KB      |
-| `@ujjwalvivek/tinyts` with `webgl: false`                | Canvas2D                       | ~44 KB      |
-| `@ujjwalvivek/tinyts/core`                               | Canvas2D                       | ~30 KB      |
-| `core` + `renderers: [webgl2Renderer]`                   | WebGL2 → Canvas2D              | ~37 KB      |
-| `core` + `renderers: [webgpuRenderer]`                   | WebGPU → Canvas2D              | ~39 KB      |
-| `core` + `renderers: [webgpuRenderer, webgl2Renderer]`   | WebGPU → WebGL2 → Canvas2D     | ~44 KB      |
+| `@ujjwalvivek/tinyts` or `dist/tinyts.js` (default)       | WebGPU → WebGL2 → Canvas2D     | ~49 KB      |
+| `@ujjwalvivek/tinyts` with `webgl: true`                 | WebGL2 → Canvas2D              | ~49 KB      |
+| `@ujjwalvivek/tinyts` with `webgl: false`                | Canvas2D                       | ~49 KB      |
+| `@ujjwalvivek/tinyts/core`                               | Canvas2D                       | ~34 KB      |
+| `core` + `renderers: [webgl2Renderer]`                   | WebGL2 → Canvas2D              | ~42 KB      |
+| `core` + `renderers: [webgpuRenderer]`                   | WebGPU → Canvas2D              | ~43 KB      |
+| `core` + `renderers: [webgpuRenderer, webgl2Renderer]`   | WebGPU → WebGL2 → Canvas2D     | ~49 KB      |
 
 The flags only pick from what's already in the bundle, so they don't change its size; the `core` import is how you ship less. `getActiveEngine().renderer.type` tells you which one is running.
 
@@ -197,7 +210,8 @@ TinyTS implements a highly disciplined engine design thats fun to work with:
 - Voice pool with configurable max voices and voice stealing (oldest non-looping first)
 - Audio groups (sfx, music, ambient) with per-group volume
 - Spatial audio via `playSoundAt` with distance falloff and stereo panning
-- `Sequencer` for pattern-based music with MIDI-to-frequency conversion
+- `Sequencer` for pattern-based music with MIDI-to-frequency conversion; playing sequencers move forward on their own
+- `music.*`: four loops (adventure, dungeon, battle, menu), three jingles (victory, gameOver, levelUp), and `music.melody("E4 G4 C5-2")` / `music.song({...})` to write your own
 - Clip caching and `AudioClip` abstraction
 
 ## Development & Build
