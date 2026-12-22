@@ -3,8 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="description" content="Procedural Sprite Sheet demo." />
-        <title>TinyTS - Sprites</title>
+        <title>TinyTS - Character Maker</title>
         <style>
             @font-face {
                 font-family: "TinyTS";
@@ -23,418 +22,396 @@
                 background: #1e1e2e;
                 color: #cdd6f4;
                 font-family: "TinyTS", monospace;
-                overflow: hidden;
+                min-height: 100vh;
                 display: flex;
-                align-items: center;
-                justify-content: center;
+                overflow: hidden;
+            }
+            #game-container {
+                display: flex;
                 width: 100vw;
                 height: 100vh;
+                flex-direction: row;
             }
             #canvas-container {
-                width: 100%;
+                flex: 1;
                 height: 100%;
                 position: relative;
                 background: #11111b;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                padding: 2.5vh 2.5%;
             }
             #canvas-container canvas {
                 border: 2px dashed #cba6f7;
+            }
+            #control-panel {
+                width: 320px;
+                height: 100%;
+                background: #181825;
+                border-left: 1px solid #313244;
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                overflow-y: auto;
+                z-index: 10;
+            }
+            .section-label {
+                font-size: 7px;
+                text-transform: uppercase;
+                letter-spacing: 1.5px;
+                color: #b4befe;
+                margin: 12px 0 8px;
+                border-top: 1px solid #313244;
+                padding-top: 10px;
+            }
+            .section-label:first-of-type {
+                margin-top: 0;
+                border-top: none;
+                padding-top: 0;
+            }
+            .control-row {
+                margin-bottom: 8px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 8.4px;
+                color: #cdd6f4;
+            }
+            .btn {
+                background: #313244;
+                border: 1px solid #45475a;
+                color: #cdd6f4;
+                padding: 8px 18px;
+                cursor: pointer;
+                border-radius: 0 !important;
+                font-family: "TinyTS", monospace;
+                font-size: 9.1px;
+                transition: all 0.15s;
+                width: 100%;
+            }
+            .btn:hover {
+                background: #45475a;
+                border-color: #89b4fa;
+            }
+            #seed-display {
+                color: #f9e2af;
+            }
+            .sheet-wrap {
+                display: flex;
+                gap: 8px;
+                align-items: stretch;
+                margin-bottom: 10px;
+            }
+            #sheet {
+                width: 144px;
+                image-rendering: pixelated;
+                background: #313244;
+                border: 1px solid #45475a;
+            }
+            .rows {
+                display: flex;
+                flex-direction: column;
+                justify-content: space-around;
+                font-size: 7px;
+                color: #a6adc8;
+            }
+            .row2 {
+                display: flex;
+                gap: 6px;
+                margin-bottom: 8px;
+            }
+            pre#code {
+                font-family: monospace;
+                font-size: 10px;
+                line-height: 1.4;
+                color: #cdd6f4;
+                background: #11111b;
+                border: 1px solid #313244;
+                padding: 8px;
+                white-space: pre-wrap;
+                max-height: 160px;
+                overflow: auto;
+                user-select: all;
+            }
+            .info-box {
+                font-size: 7.7px;
+                color: #a6adc8;
+                margin-top: 10px;
+                line-height: 1.6;
             }
             html {
                 -webkit-text-size-adjust: 100%;
                 text-size-adjust: 100%;
             }
         </style>
+
     </head>
     <body>
-        <div id="canvas-container"></div>
+        <div id="game-container">
+            <div id="canvas-container"></div>
+            <div id="control-panel">
+                <div class="section-label">Character</div>
+                <div class="control-row">
+                    <button class="btn" onclick="newCharacter()">🎲 New character</button>
+                </div>
+                <div class="control-row">
+                    <span>Seed: <span id="seed-display">0</span></span>
+                </div>
+                <div class="section-label">Your sprite sheet: 16px frames</div>
+                <div class="sheet-wrap">
+                    <img id="sheet" alt="Generated character sprite sheet" />
+                    <div class="rows"><span>down</span><span>left</span><span>right</span><span>up</span></div>
+                </div>
+                <div class="row2">
+                    <button class="btn" onclick="downloadPng()">⬇ Download PNG</button>
+                    <button class="btn" id="copy-btn" onclick="copyCode()">Copy code</button>
+                </div>
+                <pre id="code"></pre>
+                <div class="info-box">
+                    Columns: standing, then two walking steps. The crowd is
+                    eight more seeds wandering with the same code.
+                </div>
+            </div>
+        </div>
+
         <script src="../../dist/tinyts.js"></script>
         <script>
-            const W = 640,
-                H = 360;
+            // ─── The character sheet ─────────────────────────────────────────
+            // makeCharacter is all you need in your own game: "Copy code"
+            // gives you it and the animation setup for the character on screen.
+            // Sheet: 3 columns (stand, step, step) × 4 rows (down, left, right, up),
+            // 16×16 per frame.
+            function makeCharacter(seed) {
+                const r = createRng(seed);
+                const c = {
+                    skin: r.pick(["#f5d0b0", "#e0ac84", "#c68a5e", "#8d5a3b", "#5c3a26"]),
+                    hair: r.pick(["#2a1d14", "#5a3a20", "#b07030", "#e8c860", "#c84a3a", "#e6e6f0", "#4a6ac8"]),
+                    shirt: `hsl(${r.int(0, 359)}, ${r.int(45, 70)}%, ${r.int(40, 58)}%)`,
+                    pants: r.pick(["#2e3a5a", "#3a3a40", "#5a4630", "#2e4a3a", "#4a2e40"]),
+                    shoes: "#22202a",
+                    eye: "#16141c",
+                    hat: r.chance(0.35) ? `hsl(${r.int(0, 359)}, 55%, 45%)` : null,
+                    long: r.chance(0.4),
+                };
+                const sheet = document.createElement("canvas");
+                sheet.width = 48;
+                sheet.height = 64;
+                const ctx = sheet.getContext("2d");
 
-            const sheetCanvas = document.createElement("canvas");
-            sheetCanvas.width = 64;
-            sheetCanvas.height = 64;
-            const sCtx = sheetCanvas.getContext("2d");
+                // dir: 0 down, 1 left, 2 right (left mirrored), 3 up. step: 0 stand, 1, 2.
+                function frame(col, row) {
+                    const dir = row, step = col;
+                    const mirror = dir === 2;
+                    const side = dir === 1 || dir === 2;
+                    const px = (x, y, color, w = 1, h = 1) => {
+                        ctx.fillStyle = color;
+                        const fx = mirror ? 16 - x - w : x;
+                        ctx.fillRect(col * 16 + fx, row * 16 + y, w, h);
+                    };
+                    const lift = (s) => (step === s ? 1 : 0);
+                    // Legs and feet
+                    if (side) {
+                        const a = step === 1 ? -1 : step === 2 ? 1 : 0;
+                        px(6 - a, 12, c.pants, 2, 3); px(6 - a, 15, c.shoes, 2, 1);
+                        px(8 + a, 12, c.pants, 2, 3); px(8 + a, 15, c.shoes, 2, 1);
+                    } else {
+                        px(5, 12, c.pants, 2, 3 - lift(1)); px(5, 15 - lift(1), c.shoes, 2, 1);
+                        px(9, 12, c.pants, 2, 3 - lift(2)); px(9, 15 - lift(2), c.shoes, 2, 1);
+                    }
+                    // Body and arms
+                    if (side) {
+                        px(5, 8, c.shirt, 6, 4);
+                        const sw = step === 1 ? 1 : step === 2 ? -1 : 0;
+                        px(7 + sw, 9, c.shirt, 2, 2); px(7 + sw, 11, c.skin, 2, 1);
+                    } else {
+                        px(4, 8, c.shirt, 8, 4);
+                        px(3, 9 - lift(2), c.shirt, 1, 2); px(3, 11 - lift(2), c.skin, 1, 1);
+                        px(12, 9 - lift(1), c.shirt, 1, 2); px(12, 11 - lift(1), c.skin, 1, 1);
+                    }
+                    // Head
+                    px(5, 2, c.skin, 6, 6);
+                    if (dir === 3) {
+                        px(4, 1, c.hair, 8, c.long ? 7 : 6);
+                    } else if (side) {
+                        px(5, 1, c.hair, 6, 2);
+                        px(8, 3, c.hair, 3, c.long ? 5 : 3);
+                        px(6, 5, c.eye);
+                        px(4, 5, c.skin);
+                    } else {
+                        px(5, 1, c.hair, 6, 2);
+                        px(4, 2, c.hair, 1, c.long ? 6 : 3);
+                        px(11, 2, c.hair, 1, c.long ? 6 : 3);
+                        px(6, 5, c.eye); px(9, 5, c.eye);
+                    }
+                    if (c.hat) {
+                        px(5, 0, c.hat, 6, 2);
+                        px(side ? 3 : 4, 2, c.hat, side ? 8 : 8, 1);
+                    }
+                }
+                for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) frame(col, row);
 
-            function drawSheetRect(ctx, x, y, w, h, fill) {
-                ctx.fillStyle = fill;
-                ctx.fillRect(x, y, w, h);
+                // A dark outline around every frame keeps the character readable on any floor.
+                const img = ctx.getImageData(0, 0, 48, 64);
+                const a = (x, y) => (x < 0 || y < 0 || x >= 48 || y >= 64 ? 0 : img.data[(y * 48 + x) * 4 + 3]);
+                const out = ctx.createImageData(48, 64);
+                out.data.set(img.data);
+                for (let y = 0; y < 64; y++)
+                    for (let x = 0; x < 48; x++) {
+                        if (a(x, y)) continue;
+                        const sameFrame = (nx, ny) => ((nx / 16) | 0) === ((x / 16) | 0) && ((ny / 16) | 0) === ((y / 16) | 0);
+                        const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(
+                            ([dx, dy]) => sameFrame(x + dx, y + dy) && a(x + dx, y + dy),
+                        );
+                        if (edge) out.data.set([22, 20, 28, 255], (y * 48 + x) * 4);
+                    }
+                ctx.putImageData(out, 0, 0);
+                return sheet;
             }
 
-            function drawSheetCircle(ctx, cx, cy, r, fill) {
-                ctx.fillStyle = fill;
-                ctx.beginPath();
-                ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                ctx.fill();
+            // Walk animations: frame numbers count across the sheet, 3 per row.
+            const WALK = { down: [1, 0, 2, 0], left: [4, 3, 5, 3], right: [7, 6, 8, 6], up: [10, 9, 11, 9] };
+            const STAND = { down: [0], left: [3], right: [6], up: [9] };
+
+            // ─── The demo ────────────────────────────────────────────────────
+            const W = 480, H = 320, TILE = 16, COLS = 30, ROWS = 20;
+            const grid = [];
+            for (let y = 0; y < ROWS; y++) {
+                grid[y] = [];
+                for (let x = 0; x < COLS; x++) {
+                    const edge = x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1;
+                    const pillar = (x === 8 || x === 21) && (y === 6 || y === 13);
+                    grid[y][x] = edge || pillar ? 1 : 0;
+                }
+            }
+            const room = tilemapFromGrid(grid, TILE, [
+                { image: assets.makeStoneTexture() },
+                { solid: true, image: assets.makeWallTexture() },
+            ]);
+
+            function makeWalker(seed, x, y) {
+                const anim = {};
+                for (const d of Object.keys(WALK)) {
+                    anim[d] = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: WALK[d], speed: 8 });
+                    anim[d + "Stand"] = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: STAND[d], speed: 1 });
+                }
+                return { seed, sheet: makeCharacter(seed), anim, dir: "down", moving: false, pos: vec2(x, y), size: vec2(10, 8), vel: vec2(), think: 0 };
             }
 
-            // Animated Sprite Sheet
-            drawSheetRect(sCtx, 3, 2, 10, 12, "#89b4fa");
-            drawSheetRect(sCtx, 4, 3, 8, 3, "#b4befe");
-            drawSheetRect(sCtx, 5, 4, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 9, 4, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 4, 14, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 9, 14, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 16 + 3, 1, 10, 12, "#89b4fa");
-            drawSheetRect(sCtx, 16 + 4, 2, 8, 3, "#b4befe");
-            drawSheetRect(sCtx, 16 + 5, 3, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 16 + 9, 3, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 16 + 2, 13, 3, 2, "#f38ba8");
-            drawSheetRect(sCtx, 16 + 10, 12, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 32 + 3, 2, 10, 12, "#89b4fa");
-            drawSheetRect(sCtx, 32 + 4, 3, 8, 3, "#b4befe");
-            drawSheetRect(sCtx, 32 + 5, 4, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 32 + 9, 4, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 32 + 4, 14, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 32 + 9, 14, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 48 + 3, 1, 10, 12, "#89b4fa");
-            drawSheetRect(sCtx, 48 + 4, 2, 8, 3, "#b4befe");
-            drawSheetRect(sCtx, 48 + 5, 3, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 48 + 9, 3, 2, 1, "#11111b");
-            drawSheetRect(sCtx, 48 + 3, 12, 3, 2, "#45475a");
-            drawSheetRect(sCtx, 48 + 9, 13, 3, 2, "#f38ba8");
-            drawSheetCircle(sCtx, 8, 24, 6, "#f9e2af");
-            drawSheetCircle(sCtx, 8, 24, 4, "#fab387");
-            drawSheetRect(sCtx, 16 + 5, 18, 6, 12, "#f9e2af");
-            drawSheetRect(sCtx, 16 + 6, 19, 4, 10, "#fab387");
-            drawSheetRect(sCtx, 32 + 7, 18, 2, 12, "#f9e2af");
-            drawSheetRect(sCtx, 48 + 5, 18, 6, 12, "#f9e2af");
-            drawSheetRect(sCtx, 48 + 6, 19, 4, 10, "#fab387");
-            drawSheetCircle(sCtx, 5, 38, 3, "#f5c2e7");
-            drawSheetCircle(sCtx, 11, 38, 3, "#f5c2e7");
-            drawSheetRect(sCtx, 8, 43, 1, 1, "#f5c2e7");
-            drawSheetCircle(sCtx, 16 + 5, 38, 4, "#f38ba8");
-            drawSheetCircle(sCtx, 16 + 11, 38, 4, "#f38ba8");
-            drawSheetRect(sCtx, 16 + 8, 44, 1, 1, "#f38ba8");
-            drawSheetCircle(sCtx, 32 + 4, 38, 5, "#e94560");
-            drawSheetCircle(sCtx, 32 + 11, 38, 5, "#e94560");
-            drawSheetRect(sCtx, 32 + 8, 45, 1, 1, "#e94560");
-            drawSheetCircle(sCtx, 48 + 5, 38, 4, "#f38ba8");
-            drawSheetCircle(sCtx, 48 + 11, 38, 4, "#f38ba8");
-            drawSheetRect(sCtx, 48 + 8, 44, 1, 1, "#f38ba8");
-            drawSheetCircle(sCtx, 8, 56, 5, "#a6e3a1");
-            drawSheetCircle(sCtx, 8, 56, 2, "#fff");
-            drawSheetCircle(sCtx, 16 + 8, 56, 5, "#94e2d5");
-            drawSheetCircle(sCtx, 16 + 8, 56, 2, "#fff");
-            drawSheetCircle(sCtx, 32 + 8, 56, 5, "#89dceb");
-            drawSheetCircle(sCtx, 32 + 8, 56, 2, "#fff");
-            drawSheetCircle(sCtx, 48 + 8, 56, 5, "#cba6f7");
-            drawSheetCircle(sCtx, 48 + 8, 56, 2, "#fff");
+            function step(w, move, dt) {
+                w.moving = !!(move.x || move.y);
+                if (w.moving) {
+                    w.dir = Math.abs(move.x) > Math.abs(move.y) ? (move.x < 0 ? "left" : "right") : move.y < 0 ? "up" : "down";
+                    move.normalize().scale(70);
+                }
+                const res = moveTilemap({ pos: w.pos, size: w.size }, move, room, dt);
+                w.pos.set(res.pos.x, res.pos.y);
+                w.anim[w.dir].update(dt);
+            }
 
-            bindAction("left", ["KeyA", "ArrowLeft"]);
-            bindAction("right", ["KeyD", "ArrowRight"]);
-            bindAction("up", ["KeyW", "ArrowUp"]);
-            bindAction("down", ["KeyS", "ArrowDown"]);
+            function drawWalker(w) {
+                const a = w.moving ? w.anim[w.dir] : w.anim[w.dir + "Stand"];
+                drawSprite(w.sheet, vec2(w.pos.x - 11, w.pos.y - 24), vec2(32, 32), a.getSpriteOptions(w.sheet.width));
+            }
 
-            const player = {
-                pos: vec2(W / 2 - 16, H - 75),
-                vel: vec2(0, 0),
-                speed: 130,
-                flipX: false,
-                animTime: 0,
-            };
+            let player, crowd = [];
+            function newCharacter(seed) {
+                const rng = createRng(seed);
+                const p = player ? player.pos : vec2(W / 2, H / 2);
+                player = makeWalker(rng.seed, p.x, p.y);
+                document.getElementById("seed-display").textContent = player.seed;
+                document.getElementById("sheet").src = player.sheet.toDataURL();
+                document.getElementById("code").textContent = codeFor(player.seed);
+                history.replaceState(null, "", "#" + player.seed);
+            }
+            function newCrowd() {
+                const rng = createRng();
+                crowd = Array.from({ length: 8 }, (_, i) =>
+                    makeWalker(rng.int(1, 1e9), 48 + (i % 4) * 110, i < 4 ? 70 : 240),
+                );
+            }
 
-            const engine = engineStart({
+            function codeFor(seed) {
+                return [
+                    `// Character sheet, seed ${seed}. Paste after loading tinyts.`,
+                    makeCharacter.toString(),
+                    `const sheet = makeCharacter(${seed});`,
+                    `const walkDown = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: [1, 0, 2, 0], speed: 8 });`,
+                    `// left [4, 3, 5, 3], right [7, 6, 8, 6], up [10, 9, 11, 9]; standing frames 0, 3, 6, 9.`,
+                    `// update: walkDown.update(dt);`,
+                    `// render: drawSprite(sheet, pos, vec2(32, 32), walkDown.getSpriteOptions(sheet.width));`,
+                ].join("\n");
+            }
+
+            function downloadPng() {
+                const a = document.createElement("a");
+                a.href = player.sheet.toDataURL("image/png");
+                a.download = `character-${player.seed}.png`;
+                a.click();
+            }
+            async function copyCode() {
+                const btn = document.getElementById("copy-btn");
+                try {
+                    await navigator.clipboard.writeText(codeFor(player.seed));
+                    btn.textContent = "Copied";
+                } catch {
+                    btn.textContent = "Select the code below";
+                }
+                setTimeout(() => (btn.textContent = "Copy code"), 1500);
+            }
+
+            bindAction("left", ["ArrowLeft", "KeyA"]);
+            bindAction("right", ["ArrowRight", "KeyD"]);
+            bindAction("up", ["ArrowUp", "KeyW"]);
+            bindAction("down", ["ArrowDown", "KeyS"]);
+            bindAction("new", "KeyR");
+            bindAction("crowd", "KeyC");
+
+            engineStart({
                 parent: document.getElementById("canvas-container"),
                 scaleMode: "fit",
                 size: { width: W, height: H },
                 pixelated: true,
-
                 update(dt) {
-                    let moving = false;
-                    player.vel.set(0, 0);
-
-                    if (actionDown("left")) {
-                        player.vel.x = -player.speed;
-                        player.flipX = true;
-                        moving = true;
-                    }
-                    if (actionDown("right")) {
-                        player.vel.x = player.speed;
-                        player.flipX = false;
-                        moving = true;
-                    }
-                    if (actionDown("up")) {
-                        player.vel.y = -player.speed;
-                        moving = true;
-                    }
-                    if (actionDown("down")) {
-                        player.vel.y = player.speed;
-                        moving = true;
-                    }
-
-                    player.pos.x += player.vel.x * dt;
-                    player.pos.y += player.vel.y * dt;
-
-                    player.pos.x = clamp(player.pos.x, 25, W - 57);
-                    player.pos.y = clamp(player.pos.y, 225, H - 57);
-
-                    if (moving) {
-                        player.animTime += dt * 10;
-                    } else {
-                        player.animTime = 0;
+                    if (actionPressed("new")) newCharacter();
+                    if (actionPressed("crowd")) newCrowd();
+                    step(player, vec2(
+                        (actionDown("right") ? 1 : 0) - (actionDown("left") ? 1 : 0),
+                        (actionDown("down") ? 1 : 0) - (actionDown("up") ? 1 : 0),
+                    ), dt);
+                    for (const w of crowd) {
+                        // Wander: pick a new direction (or a pause) every second or two.
+                        w.think -= dt;
+                        if (w.think <= 0) {
+                            w.think = rand(0.8, 2);
+                            w.vel = choose([vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(0, 0)]);
+                        }
+                        step(w, w.vel.clone(), dt);
                     }
                 },
-
                 render() {
                     clear("#11111b");
-
-                    const gridSp = 20;
-                    for (let x = 0; x < W; x += gridSp) {
-                        drawLine(
-                            vec2(x, 0),
-                            vec2(x, H),
-                            "rgba(49, 50, 68, 0.12)",
-                        );
-                    }
-                    for (let y = 0; y < H; y += gridSp) {
-                        drawLine(
-                            vec2(0, y),
-                            vec2(W, y),
-                            "rgba(49, 50, 68, 0.12)",
-                        );
-                    }
-
-                    drawText("PROCEDURAL SPRITE SHOWCASE", vec2(30, 25), {
-                        font: "bold 9.8px 'TinyTS'",
-                        color: "#cba6f7",
-                    });
-                    drawText(
-                        "Render slices dynamically from a compiled offscreen canvas texture sheet",
-                        vec2(30, 42),
-                        { font: "6.3px 'TinyTS'", color: "#a6adc8" },
-                    );
-
-                    const colY = 75;
-
-                    drawText("TEXTURE SHEET (64x64)", vec2(30, colY), {
-                        font: "bold 6.3px 'TinyTS'",
-                        color: "#fab387",
-                    });
-                    drawRectOutline(
-                        vec2(29, colY + 14),
-                        vec2(102, 102),
-                        "#313244",
-                        1,
-                    );
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(30, colY + 15),
-                        vec2(100, 100),
-                    ); // Scaled up slightly for retro look
-                    drawText("Row 0: Character", vec2(30, colY + 130), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#585b70",
-                    });
-                    drawText("Row 1: Coin Spin", vec2(30, colY + 142), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#585b70",
-                    });
-                    drawText("Row 2: Fire Heart", vec2(30, colY + 154), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#585b70",
-                    });
-                    drawText("Row 3: Energy Orbs", vec2(30, colY + 166), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#585b70",
-                    });
-
-                    const col2X = 165;
-                    drawText("SLICES & TINTS", vec2(col2X, colY), {
-                        font: "bold 6.3px 'TinyTS'",
-                        color: "#a6e3a1",
-                    });
-
-                    const coinFrame = Math.floor(time * 8) % 4;
-                    const heartFrame = Math.floor(time * 6) % 4;
-                    const walkFrameIndex = Math.floor(player.animTime) % 4;
-
-                    for (let i = 0; i < 4; i++) {
-                        const px = col2X + i * 36;
-                        drawSprite(
-                            sheetCanvas,
-                            vec2(px, colY + 20),
-                            vec2(28, 28),
-                            {
-                                sourceX: i * 16,
-                                sourceY: 0,
-                                sourceWidth: 16,
-                                sourceHeight: 16,
-                            },
-                        );
-
-                        const colors = [
-                            "#cba6f7",
-                            "#94e2d5",
-                            "#a6e3a1",
-                            "#b4befe",
-                        ];
-                        drawSprite(
-                            sheetCanvas,
-                            vec2(px, colY + 70),
-                            vec2(28, 28),
-                            {
-                                sourceX: walkFrameIndex * 16,
-                                sourceY: 0,
-                                sourceWidth: 16,
-                                sourceHeight: 16,
-                                color: colors[i],
-                            },
-                        );
-                    }
-                    drawText("RAW WALK CYCLE (Y=0)", vec2(col2X, colY + 54), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#94e2d5",
-                    });
-                    drawText(
-                        "TINTED ANIMATIONS (A/B)",
-                        vec2(col2X, colY + 104),
-                        { font: "4.9px 'TinyTS'", color: "#94e2d5" },
-                    );
-
-                    const col3X = 350;
-                    drawText("TRANSFORMS & ROTATIONS", vec2(col3X, colY), {
-                        font: "bold 6.3px 'TinyTS'",
-                        color: "#89b4fa",
-                    });
-
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(col3X, colY + 20),
-                        vec2(28, 28),
-                        {
-                            sourceX: coinFrame * 16,
-                            sourceY: 16,
-                            sourceWidth: 16,
-                            sourceHeight: 16,
-                        },
-                    );
-                    drawText("COIN SPIN", vec2(col3X, colY + 54), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#f9e2af",
-                    });
-
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(col3X + 50, colY + 20),
-                        vec2(28, 28),
-                        {
-                            sourceX: 0,
-                            sourceY: 0,
-                            sourceWidth: 16,
-                            sourceHeight: 16,
-                            flipX: true,
-                        },
-                    );
-                    drawText("FLIP_X", vec2(col3X + 50, colY + 54), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#a6adc8",
-                    });
-
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(col3X + 100, colY + 20),
-                        vec2(28, 28),
-                        {
-                            sourceX: 0,
-                            sourceY: 0,
-                            sourceWidth: 16,
-                            sourceHeight: 16,
-                            flipY: true,
-                        },
-                    );
-                    drawText("FLIP_Y", vec2(col3X + 100, colY + 54), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#a6adc8",
-                    });
-
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(col3X + 150, colY + 20),
-                        vec2(28, 28),
-                        {
-                            sourceX: 0,
-                            sourceY: 48,
-                            sourceWidth: 16,
-                            sourceHeight: 16,
-                            angle: time * 3,
-                        },
-                    );
-                    drawText("ROT_ANGLE", vec2(col3X + 150, colY + 54), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#a6e3a1",
-                    });
-
-                    drawSprite(
-                        sheetCanvas,
-                        vec2(col3X, colY + 80),
-                        vec2(28, 28),
-                        {
-                            sourceX: heartFrame * 16,
-                            sourceY: 32,
-                            sourceWidth: 16,
-                            sourceHeight: 16,
-                        },
-                    );
-                    drawText("HEART PULSE", vec2(col3X, colY + 114), {
-                        font: "4.9px 'TinyTS'",
-                        color: "#f5c2e7",
-                    });
-
-                    for (let o = 0; o < 4; o++) {
-                        drawSprite(
-                            sheetCanvas,
-                            vec2(col3X + 60 + o * 32, colY + 80),
-                            vec2(26, 26),
-                            {
-                                sourceX: o * 16,
-                                sourceY: 48,
-                                sourceWidth: 16,
-                                sourceHeight: 16,
-                            },
-                        );
-                    }
-                    drawText(
-                        "GLOW ORB ROW (Y=48)",
-                        vec2(col3X + 60, colY + 114),
-                        { font: "4.9px 'TinyTS'", color: "#f5c2e7" },
-                    );
-
-                    const arenaY = 200;
-                    drawRectOutline(
-                        vec2(25, arenaY),
-                        vec2(W - 50, H - arenaY - 15),
-                        "#313244",
-                        1,
-                    );
-                    drawText(
-                        "INTERACTIVE PROVING GROUND (WASD / ARROW KEYS)",
-                        vec2(320, arenaY + 12),
-                        { font: "bold 6.3px 'TinyTS'", color: "#f9e2af" },
-                    );
-
-                    drawSprite(sheetCanvas, player.pos, vec2(32, 32), {
-                        sourceX: walkFrameIndex * 16,
-                        sourceY: 0,
-                        sourceWidth: 16,
-                        sourceHeight: 16,
-                        flipX: player.flipX,
-                    });
+                    room.render();
+                    // Draw back to front so nearer characters overlap farther ones.
+                    for (const w of [...crowd, player].sort((a, b) => a.pos.y - b.pos.y)) drawWalker(w);
+                    drawRect(vec2(4, 4), vec2(338, 15), "rgba(17,17,27,0.75)");
+                    drawText("R new character  ·  C new crowd  ·  WASD walk", vec2(8, 7), { color: "#cdd6f4", size: 7 });
                 },
             });
 
-        
+            const fromHash = parseInt(location.hash.slice(1), 10);
+            newCharacter(Number.isFinite(fromHash) ? fromHash : undefined);
+            newCrowd();
+
             addTouchControls({
-                left: 'ArrowLeft',
-                right: 'ArrowRight',
-                up: 'ArrowUp',
-                down: 'ArrowDown',
+                left: "ArrowLeft",
+                right: "ArrowRight",
+                up: "ArrowUp",
+                down: "ArrowDown",
+                buttons: [
+                    { id: "new", label: "NEW", keys: "KeyR" },
+                    { id: "crowd", label: "CROWD", keys: "KeyC" },
+                ],
             });
-</script>
+        </script>
     </body>
 </html>

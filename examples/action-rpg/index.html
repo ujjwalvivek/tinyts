@@ -60,6 +60,222 @@
                 H = 360;
             const TILE_SIZE = 24;
 
+            // ─── Art ─────────────────────────────────────────────────────────
+            // Every picture in this game is a few lines of text: one letter per
+            // pixel, looked up in a palette. Edit a row and the game changes.
+            function pixelArt(rows, palette, scale = 2) {
+                const c = document.createElement("canvas");
+                c.width = rows[0].length * scale;
+                c.height = rows.length * scale;
+                const ctx = c.getContext("2d");
+                rows.forEach((row, y) =>
+                    [...row].forEach((ch, x) => {
+                        if (!palette[ch]) return;
+                        ctx.fillStyle = palette[ch];
+                        ctx.fillRect(x * scale, y * scale, scale, scale);
+                    }),
+                );
+                return c;
+            }
+
+            const FLOOR = pixelArt([
+                "bbbbb.bbbbbb",
+                "bcbbb.bbbcbb",
+                "bbbbb.bbbbbb",
+                "bbbbb.bbbbbb",
+                "bbbbb.bbbbbb",
+                "............",
+                "bbb.bbbbbbbb",
+                "bbb.bbbbbcbb",
+                "bcb.bbbbbbbb",
+                "bbb.bbbbbbbb",
+                "bbb.bbbbbbbb",
+                "............",
+            ], { b: "#232436", c: "#2b2d42", ".": "#191926" });
+
+            const WALL = pixelArt([
+                "eeeeeeeeeeee",
+                "dddddddddddd",
+                "dddddddddddd",
+                "............",
+                "ggggg.gggggg",
+                "fffff.ffffff",
+                "fffff.ffffff",
+                "............",
+                "gg.ggggggg.g",
+                "ff.fffffff.f",
+                "ff.fffffff.f",
+                "............",
+            ], { e: "#9399b2", d: "#7f849c", g: "#585b70", f: "#4a4d63", ".": "#232436" });
+
+            const GATE = { i: "#9c6644", h: "#7f5539", k: "#6c7086", l: "#fab387", m: "#11111b", ".": "#1e1e2e" };
+            const DOOR = pixelArt([
+                "............",
+                "..iiiiiiii..",
+                ".ihhhhhhhhi.",
+                ".ihkhhhhkhi.",
+                ".ihhhhhhhhi.",
+                ".kkkkkkkkkk.",
+                ".ihhhhhhhhi.",
+                ".ihhhhhhhhi.",
+                ".kkkkkkkkkk.",
+                ".ihhhhhhhhi.",
+                ".ihhhhhhhhi.",
+                "............",
+            ], GATE);
+            const LOCKED = pixelArt([
+                "............",
+                "..iiiiiiii..",
+                ".ihhhhhhhhi.",
+                ".ihkhhhhkhi.",
+                ".ihhhllhhhi.",
+                ".kkkllllkkk.",
+                ".ihhlmmlhhi.",
+                ".ihhllllhhi.",
+                ".kkkkkkkkkk.",
+                ".ihhhhhhhhi.",
+                ".ihhhhhhhhi.",
+                "............",
+            ], GATE);
+
+            const SLIME_ROWS = [
+                ["..oooo..", ".ogwggo.", "oggggggo", "ogeggego", "oggggggo", "oGGGGGGo", ".oooooo."],
+                ["........", "..oooo..", ".ogwggo.", "ogeggego", "oggggggo", "oGGGGGGo", "oooooooo"],
+            ];
+            const SLIME_COLORS = { o: "#11111b", g: "#a6e3a1", G: "#40a02b", w: "#ffffff", e: "#11111b" };
+            const SLIME = SLIME_ROWS.map((r) => pixelArt(r, SLIME_COLORS));
+            // The same slime in white, shown for a moment when it is hit.
+            const SLIME_HIT = SLIME_ROWS.map((r) => pixelArt(r, { o: "#ffffff", g: "#ffffff", G: "#ffffff", w: "#ffffff", e: "#ffffff" }));
+
+            const KEY = pixelArt([".yyy....", "yY.yyyyy", ".yyy.y.y"], { y: "#f9e2af", Y: "#fab387" });
+
+            const CHEST_COLORS = { o: "#2a1d14", b: "#a0663c", B: "#c08050", y: "#f9e2af", k: "#1e1414" };
+            const CHEST = pixelArt([
+                "oooooooooo",
+                "obbbbbbbbo",
+                "obBBBBBBbo",
+                "oyyyyyyyyo",
+                "obbbyybbbo",
+                "obbbbbbbbo",
+                "obbbbbbbbo",
+                "oooooooooo",
+            ], CHEST_COLORS);
+            const CHEST_OPEN = pixelArt([
+                "oooooooooo",
+                "okkkkkkkko",
+                "okkkyykkko",
+                "oyyyyyyyyo",
+                "obbbbbbbbo",
+                "obbbbbbbbo",
+                "obbbbbbbbo",
+                "oooooooooo",
+            ], CHEST_COLORS);
+
+            const HEART_ROWS = [".rr.rr.", "rwrrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r..."];
+            const HEART = pixelArt(HEART_ROWS, { r: "#f38ba8", w: "#ffffff" });
+            const HEART_EMPTY = pixelArt(HEART_ROWS, { r: "#45475a", w: "#585b70" });
+
+            // The hero comes from the Character Maker example: pick a seed there,
+            // copy its code, and the same character walks here.
+            function makeCharacter(seed) {
+                const r = createRng(seed);
+                const c = {
+                    skin: r.pick(["#f5d0b0", "#e0ac84", "#c68a5e", "#8d5a3b", "#5c3a26"]),
+                    hair: r.pick(["#2a1d14", "#5a3a20", "#b07030", "#e8c860", "#c84a3a", "#e6e6f0", "#4a6ac8"]),
+                    shirt: `hsl(${r.int(0, 359)}, ${r.int(45, 70)}%, ${r.int(40, 58)}%)`,
+                    pants: r.pick(["#2e3a5a", "#3a3a40", "#5a4630", "#2e4a3a", "#4a2e40"]),
+                    shoes: "#22202a",
+                    eye: "#16141c",
+                    hat: r.chance(0.35) ? `hsl(${r.int(0, 359)}, 55%, 45%)` : null,
+                    long: r.chance(0.4),
+                };
+                const sheet = document.createElement("canvas");
+                sheet.width = 48;
+                sheet.height = 64;
+                const ctx = sheet.getContext("2d");
+
+                // dir: 0 down, 1 left, 2 right (left mirrored), 3 up. step: 0 stand, 1, 2.
+                function frame(col, row) {
+                    const dir = row, step = col;
+                    const mirror = dir === 2;
+                    const side = dir === 1 || dir === 2;
+                    const px = (x, y, color, w = 1, h = 1) => {
+                        ctx.fillStyle = color;
+                        const fx = mirror ? 16 - x - w : x;
+                        ctx.fillRect(col * 16 + fx, row * 16 + y, w, h);
+                    };
+                    const lift = (s) => (step === s ? 1 : 0);
+                    // Legs and feet
+                    if (side) {
+                        const a = step === 1 ? -1 : step === 2 ? 1 : 0;
+                        px(6 - a, 12, c.pants, 2, 3); px(6 - a, 15, c.shoes, 2, 1);
+                        px(8 + a, 12, c.pants, 2, 3); px(8 + a, 15, c.shoes, 2, 1);
+                    } else {
+                        px(5, 12, c.pants, 2, 3 - lift(1)); px(5, 15 - lift(1), c.shoes, 2, 1);
+                        px(9, 12, c.pants, 2, 3 - lift(2)); px(9, 15 - lift(2), c.shoes, 2, 1);
+                    }
+                    // Body and arms
+                    if (side) {
+                        px(5, 8, c.shirt, 6, 4);
+                        const sw = step === 1 ? 1 : step === 2 ? -1 : 0;
+                        px(7 + sw, 9, c.shirt, 2, 2); px(7 + sw, 11, c.skin, 2, 1);
+                    } else {
+                        px(4, 8, c.shirt, 8, 4);
+                        px(3, 9 - lift(2), c.shirt, 1, 2); px(3, 11 - lift(2), c.skin, 1, 1);
+                        px(12, 9 - lift(1), c.shirt, 1, 2); px(12, 11 - lift(1), c.skin, 1, 1);
+                    }
+                    // Head
+                    px(5, 2, c.skin, 6, 6);
+                    if (dir === 3) {
+                        px(4, 1, c.hair, 8, c.long ? 7 : 6);
+                    } else if (side) {
+                        px(5, 1, c.hair, 6, 2);
+                        px(8, 3, c.hair, 3, c.long ? 5 : 3);
+                        px(6, 5, c.eye);
+                        px(4, 5, c.skin);
+                    } else {
+                        px(5, 1, c.hair, 6, 2);
+                        px(4, 2, c.hair, 1, c.long ? 6 : 3);
+                        px(11, 2, c.hair, 1, c.long ? 6 : 3);
+                        px(6, 5, c.eye); px(9, 5, c.eye);
+                    }
+                    if (c.hat) {
+                        px(5, 0, c.hat, 6, 2);
+                        px(side ? 3 : 4, 2, c.hat, side ? 8 : 8, 1);
+                    }
+                }
+                for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) frame(col, row);
+
+                // A dark outline around every frame keeps the character readable on any floor.
+                const img = ctx.getImageData(0, 0, 48, 64);
+                const a = (x, y) => (x < 0 || y < 0 || x >= 48 || y >= 64 ? 0 : img.data[(y * 48 + x) * 4 + 3]);
+                const out = ctx.createImageData(48, 64);
+                out.data.set(img.data);
+                for (let y = 0; y < 64; y++)
+                    for (let x = 0; x < 48; x++) {
+                        if (a(x, y)) continue;
+                        const sameFrame = (nx, ny) => ((nx / 16) | 0) === ((x / 16) | 0) && ((ny / 16) | 0) === ((y / 16) | 0);
+                        const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(
+                            ([dx, dy]) => sameFrame(x + dx, y + dy) && a(x + dx, y + dy),
+                        );
+                        if (edge) out.data.set([22, 20, 28, 255], (y * 48 + x) * 4);
+                    }
+                ctx.putImageData(out, 0, 0);
+                return sheet;
+            }
+
+            // Walk animations: frame numbers count across the sheet, 3 per row.
+            const WALK = { down: [1, 0, 2, 0], left: [4, 3, 5, 3], right: [7, 6, 8, 6], up: [10, 9, 11, 9] };
+            const STAND = { down: [0], left: [3], right: [6], up: [9] };
+
+            const HERO = makeCharacter(4242);
+            const heroAnim = {};
+            for (const d of Object.keys(WALK)) {
+                heroAnim[d] = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: WALK[d], speed: 9 });
+                heroAnim[d + "Stand"] = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: STAND[d], speed: 1 });
+            }
+            let elapsed = 0;
+
             const MAP_STRING = `
 ################################
 #P......#..............#.......#
@@ -83,34 +299,38 @@
             const map = tilemapFromString(
                 MAP_STRING,
                 {
-                    "#": { solid: true, color: "#313244", sprite: 1 },
-                    ".": { solid: false, color: "#181825", sprite: 0 },
+                    "#": { solid: true, color: "#313244", sprite: 1, image: WALL },
+                    ".": { solid: false, color: "#181825", sprite: 0, image: FLOOR },
                     P: {
                         solid: false,
                         color: "#181825",
                         sprite: 0,
+                        image: FLOOR,
                         spawn: "player",
                     },
                     E: {
                         solid: false,
                         color: "#181825",
                         sprite: 0,
+                        image: FLOOR,
                         spawn: "enemy",
                     },
                     K: {
                         solid: false,
                         color: "#181825",
                         sprite: 0,
+                        image: FLOOR,
                         spawn: "key",
                     },
                     C: {
                         solid: false,
                         color: "#181825",
                         sprite: 0,
+                        image: FLOOR,
                         spawn: "chest",
                     },
-                    D: { solid: true, color: "#45475a", sprite: 2 },
-                    L: { solid: true, color: "#fab387", sprite: 3 },
+                    D: { solid: true, color: "#45475a", sprite: 2, image: DOOR },
+                    L: { solid: true, color: "#fab387", sprite: 3, image: LOCKED },
                     " ": { solid: true, color: "#11111b", sprite: 4 },
                 },
                 TILE_SIZE,
@@ -177,6 +397,12 @@
                 }
             }
 
+            function heroDir() {
+                const f = player.facing;
+                if (Math.abs(f.x) > Math.abs(f.y)) return f.x < 0 ? "left" : "right";
+                return f.y < 0 ? "up" : "down";
+            }
+
             let gameState = "playing";
             let bannerMessage = "";
             let bannerTimer = 0;
@@ -227,34 +453,6 @@
                 },
             });
 
-            // Polygons are drawn once into a small cached texture and then
-            // drawn as sprites, so they work on every renderer.
-            const polygonCache = new Map();
-            function drawPolygon(points, fill, stroke, lineWidth) {
-                const xs = points.map((p) => p.x);
-                const ys = points.map((p) => p.y);
-                const minX = Math.min(...xs) - lineWidth;
-                const minY = Math.min(...ys) - lineWidth;
-                const w = Math.max(...xs) + lineWidth - minX;
-                const h = Math.max(...ys) + lineWidth - minY;
-                const key = points
-                    .map((p) => `${(p.x - minX).toFixed(2)},${(p.y - minY).toFixed(2)}`)
-                    .join(" ") + `|${fill}|${stroke}|${lineWidth}`;
-                let tex = polygonCache.get(key);
-                if (!tex) {
-                    const scale = 4;
-                    tex = document.createElement("canvas");
-                    tex.width = Math.ceil(w * scale);
-                    tex.height = Math.ceil(h * scale);
-                    const ctx = tex.getContext("2d");
-                    ctx.scale(scale, scale);
-                    ctx.translate(-minX, -minY);
-                    drawProceduralPolygon(ctx, points, fill, stroke, lineWidth);
-                    polygonCache.set(key, tex);
-                }
-                drawSprite(tex, vec2(minX, minY), vec2(w, h));
-            }
-
             const engine = engineStart({
                 parent: document.getElementById("canvas-container"),
                 scaleMode: "fit",
@@ -263,6 +461,7 @@
 
                 update(dt) {
                     updateParticles(dt);
+                    elapsed += dt;
 
                     if (gameState !== "playing") {
                         if (actionPressed("attack") || keyPressed("Space")) {
@@ -363,6 +562,7 @@
                         const res = moveTilemap(body, player.vel, map, dt);
                         player.pos.set(res.pos.x, res.pos.y);
                     }
+                    heroAnim[heroDir()].update(dt);
 
                     for (let i = enemies.length - 1; i >= 0; i--) {
                         if (enemies[i].hp <= 0) {
@@ -543,98 +743,29 @@
 
                     for (const k of keysList) {
                         if (!k.collected) {
-                            const keyY =
-                                k.pos.y + Math.sin(k.bobTimer * 4.5) * 2.5;
-                            const keyPos = vec2(k.pos.x, keyY);
-                            drawCircle(keyPos, 2, "#f9e2af");
-                            drawLine(
-                                keyPos,
-                                keyPos.clone().add(vec2(0, 5)),
-                                "#f9e2af",
-                                1.5,
-                            );
-                            drawLine(
-                                keyPos.clone().add(vec2(0, 3)),
-                                keyPos.clone().add(vec2(2, 3)),
-                                "#f9e2af",
-                                1,
-                            );
-                            drawLine(
-                                keyPos.clone().add(vec2(0, 5)),
-                                keyPos.clone().add(vec2(2, 5)),
-                                "#f9e2af",
-                                1,
-                            );
+                            const bob = Math.sin(k.bobTimer * 4.5) * 2.5;
+                            drawSprite(KEY, vec2(k.pos.x - 8, k.pos.y - 3 + bob), vec2(16, 6));
                         }
                     }
 
                     for (const c of chestsList) {
-                        const chestPos = c.pos.clone().subtract(vec2(6, 6));
-                        if (!c.opened) {
-                            drawRect(chestPos, vec2(12, 10), "#b4befe");
-                            drawRectOutline(
-                                chestPos,
-                                vec2(12, 10),
-                                "#11111b",
-                                1,
-                            );
-                            drawRect(
-                                vec2(c.pos.x - 2, c.pos.y - 1),
-                                vec2(4, 3),
-                                "#f9e2af",
-                            );
-                        } else {
-                            drawRect(chestPos, vec2(12, 6), "#585b70");
-                            drawRectOutline(
-                                chestPos,
-                                vec2(12, 6),
-                                "#11111b",
-                                1,
-                            );
-                            drawCircle(
-                                c.pos.clone().add(vec2(0, -3)),
-                                2,
-                                "#f9e2af",
-                            );
-                        }
+                        drawSprite(c.opened ? CHEST_OPEN : CHEST, vec2(c.pos.x - 10, c.pos.y - 8), vec2(20, 16));
                     }
 
                     for (const e of enemies) {
-                        const col = e.hitstun > 0 ? "#fff" : "#f38ba8";
-                        const ep = e.pos.clone();
-
-                        drawRect(ep, e.size, col);
-                        drawRectOutline(ep, e.size, "#11111b", 1);
-
-                        drawRect(
-                            vec2(ep.x + 2, ep.y + 2),
-                            vec2(2, 2),
-                            "#11111b",
-                        );
-                        drawRect(
-                            vec2(ep.x + e.size.x - 4, ep.y + 2),
-                            vec2(2, 2),
-                            "#11111b",
-                        );
+                        const f = Math.floor(elapsed * 4 + e.pos.x * 0.1) % 2;
+                        const img = e.hitstun > 0 && Math.floor(elapsed * 20) % 2 ? SLIME_HIT[f] : SLIME[f];
+                        drawSprite(img, vec2(e.pos.x - 2, e.pos.y - 2), vec2(16, 14));
                     }
 
-                    const pk = player.pos.clone();
-                    drawRect(pk, player.size, "#89b4fa");
-                    drawRectOutline(pk, player.size, "#11111b", 1.5);
-
-                    drawRect(vec2(pk.x + 3, pk.y + 2), vec2(8, 3), "#b4befe");
-                    drawRect(vec2(pk.x + 4, pk.y + 3), vec2(6, 1), "#11111b");
-
-                    const shieldX =
-                        player.facing.x >= 0
-                            ? pk.x - 2
-                            : pk.x + player.size.x - 2;
-                    drawRect(vec2(shieldX, pk.y + 4), vec2(4, 7), "#a6e3a1");
-                    drawRectOutline(
-                        vec2(shieldX, pk.y + 4),
-                        vec2(4, 7),
-                        "#11111b",
-                        1,
+                    // Hero: a 16px frame drawn at 32px, feet at the bottom of the 14px hitbox.
+                    const moving = player.vel.x !== 0 || player.vel.y !== 0;
+                    const anim = heroAnim[heroDir() + (moving ? "" : "Stand")];
+                    drawSprite(
+                        HERO,
+                        vec2(player.pos.x + 7 - 16, player.pos.y + 14 - 30),
+                        vec2(32, 32),
+                        anim.getSpriteOptions(HERO.width),
                     );
 
                     if (player.attackActive) {
@@ -644,8 +775,8 @@
                             .add(vec2(player.size.x / 2, player.size.y / 2))
                             .add(player.attackDir.clone().scale(reach));
 
-                        drawCircle(swingPos, 6, "rgba(203, 166, 247, 0.8)");
-                        drawCircleOutline(swingPos, 6, "#fff", 1);
+                        drawCircle(swingPos, 7, "rgba(255, 255, 255, 0.35)");
+                        drawCircleOutline(swingPos, 7, "#ffffff", 1.5);
                     }
 
                     renderParticles();
@@ -687,19 +818,7 @@
                     const hudX = 18;
                     const hudY = 8;
                     for (let i = 0; i < player.maxHp; i++) {
-                        const heartX = hudX + i * 13;
-                        const col = i < player.hp ? "#f38ba8" : "#313244";
-                        const points = [
-                            vec2(heartX + 5, hudY),
-                            vec2(heartX + 10, hudY + 4),
-                            vec2(heartX + 5, hudY + 9),
-                            vec2(heartX, hudY + 4),
-                        ];
-                        drawPolygon(points,
-                            col,
-                            "#11111b",
-                            1,
-                        );
+                        drawSprite(i < player.hp ? HEART : HEART_EMPTY, vec2(hudX + i * 17, hudY - 1), vec2(14, 12));
                     }
 
                     drawText(`KEYS: ${player.keys}`, vec2(W - 120, 10), {

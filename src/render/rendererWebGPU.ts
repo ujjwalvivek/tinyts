@@ -1,5 +1,6 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
+import { notifyGpuRestored } from "./gpuEvents";
 import { Color } from "./color";
 import { ensureDefaultFontFace } from "./font";
 import { layoutText, type VersionedCanvas } from "./glyphAtlas";
@@ -109,11 +110,10 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
   var out: VOut;
   out.pos = vec4f(ndc.x, -ndc.y, 0.0, 1.0);
 
-  // Atlas UV – matches the v-flip convention from the original renderer:
-  //   top  verts → v1,  bottom verts → v0
+  // Atlas UV: rows run top to bottom, like y on screen (top verts → v0, bottom verts → v1)
   out.uv = vec2f(
     mix(inst.uvRect.x, inst.uvRect.z, right),
-    mix(inst.uvRect.w, inst.uvRect.y, bottom)
+    mix(inst.uvRect.y, inst.uvRect.w, bottom)
   );
 
   out.color     = inst.color;
@@ -308,6 +308,8 @@ interface WebGPUFrameBuffer {
 interface AtlasRegion {
     /** The atlas texture this region lives in (a restarted engine has a new one). */
     atlas?: GPUAny;
+    /** Atlas generation; a cleared atlas makes older regions stale. */
+    epoch?: number;
     /** `tinytsVersion` of the canvas when it was uploaded. */
     version?: number;
     x: number;
@@ -376,6 +378,11 @@ export class WebGPURenderer implements Renderer {
     private shelfX = 0;
     private shelfY = 0;
     private shelfRowH = 0;
+    /** Bumped each time a full atlas is cleared, so older regions are packed again. */
+    private atlasEpoch = 0;
+    /** Atlas clears this frame; more than one means a frame needs more than the atlas holds. */
+    private atlasClearsThisFrame = 0;
+    private atlasWarned = false;
     private whiteU = 0;
     private whiteV = 0;
 
@@ -485,6 +492,13 @@ export class WebGPURenderer implements Renderer {
             this.device = null;
             return;
         }
+        // The GPU can go away (driver reset, too many tabs, a laptop switching
+        // graphics cards). Build everything again on a new device when it does.
+        const device = this.device;
+        device.lost?.then((info: GPUAny) => {
+            if (this.destroyed || info?.reason === "destroyed" || this.device !== device) return;
+            this.recoverFromDeviceLoss(String(info?.message ?? ""));
+        });
 
         this.context = this.canvas.getContext("webgpu") as GPUAny;
         if (!this.context) {
@@ -602,6 +616,35 @@ export class WebGPURenderer implements Renderer {
         this.ready = true;
     }
 
+    // Device loss
+
+    private recoverFromDeviceLoss(message: string): void {
+        console.warn(`[tinyts] WebGPU device lost${message ? `: ${message}` : ""}; starting it again`);
+        this.ready = false;
+        this.initializing = false;
+        this.pass = this.commandEncoder = this.frameTextureView = null;
+        this.sceneTarget = this.bloomA = this.bloomB = null;
+        this.atlasRegions = new WeakMap();
+        this.shelfX = this.shelfY = this.shelfRowH = 0;
+        this.instanceCount = 0;
+        this.configuredWidth = this.configuredHeight = 0;
+        const frameBuffers = [...this.frameBuffers.keys()];
+        this.frameBuffers.clear();
+        this.boundFrameBuffer = null;
+        this.context?.unconfigure?.();
+        this.device = null;
+        // If a new device can't be had, init() hands over to the next renderer.
+        void this.init().then(() => {
+            if (this.ready) {
+                for (const fb of frameBuffers) this.attachFrameBuffer(fb);
+                notifyGpuRestored();
+            } else if (this.fallback) {
+                // Drawing goes on with the next renderer, which doesn't know the old framebuffers.
+                notifyGpuRestored(true);
+            }
+        });
+    }
+
     // Fallback
 
     private warnUnavailable(reason: string): void {
@@ -637,6 +680,7 @@ export class WebGPURenderer implements Renderer {
 
         this.resetStats();
         this.frameIndex++;
+        this.atlasClearsThisFrame = 0;
         this.blendMode = "normal";
         this.instanceCount = 0;
 
@@ -786,10 +830,17 @@ export class WebGPURenderer implements Renderer {
             return this.fallback.createFrameBuffer(width, height);
         const fb: FrameBuffer = { width, height };
         if (!this.ready) return fb;
+        this.attachFrameBuffer(fb);
+        return fb;
+    }
+
+    /** Give a framebuffer its GPU texture and atlas space (again, after a lost device). */
+    private attachFrameBuffer(fb: FrameBuffer): void {
+        const { width, height } = fb;
         const region = this.reserveRegion(width, height);
         if (!region) {
             console.warn("[tinyts] WebGPU texture atlas full, framebuffer can't be drawn");
-            return fb;
+            return;
         }
         const texture = this.device.createTexture({
             size: [width, height],
@@ -805,7 +856,6 @@ export class WebGPURenderer implements Renderer {
             region,
             image: { width, height, _tinytsAtlasRegion: region },
         });
-        return fb;
     }
 
     bindFrameBuffer(fb: FrameBuffer | null): void {
@@ -1614,7 +1664,8 @@ export class WebGPURenderer implements Renderer {
      */
     private getAtlasRegion(image: CanvasImageSource): AtlasRegion {
         let region: AtlasRegion | undefined = (image as any)._tinytsAtlasRegion;
-        if (region && region.atlas !== this.atlasTexture) region = undefined;
+        if (region && (region.atlas !== this.atlasTexture || region.epoch !== this.atlasEpoch))
+            region = undefined;
         const version = (image as VersionedCanvas).tinytsVersion;
         if (region && version !== undefined && region.version !== version) {
             return this.refreshRegion(image, region, version);
@@ -1659,11 +1710,20 @@ export class WebGPURenderer implements Renderer {
             };
         }
 
-        const region = this.reserveRegion(w, h);
+        let region = this.reserveRegion(w, h);
+        const fits = w + ATLAS_PAD <= ATLAS_SIZE && h + ATLAS_PAD <= ATLAS_SIZE;
+        if (!region && fits && this.atlasClearsThisFrame === 0) {
+            // Full: start the atlas over. Images still in use pack again as they're drawn.
+            this.clearAtlas();
+            region = this.reserveRegion(w, h);
+        }
         if (!region) {
-            console.warn(
-                "[tinyts] WebGPU texture atlas full, sprite will render as white",
-            );
+            if (!this.atlasWarned) {
+                this.atlasWarned = true;
+                console.warn(
+                    "[tinyts] WebGPU texture atlas full, sprite will render as white",
+                );
+            }
             return {
                 x: 0,
                 y: 0,
@@ -1700,12 +1760,56 @@ export class WebGPURenderer implements Renderer {
         }
 
         region.atlas = this.atlasTexture;
+        region.epoch = this.atlasEpoch;
         region.version = (image as VersionedCanvas).tinytsVersion;
         try {
             (image as any)._tinytsAtlasRegion = region;
         } catch (_) {}
         this.atlasRegions.set(image, region);
         return region;
+    }
+
+    /**
+     * Empty a full atlas so it can be packed again. Draws queued so far are
+     * submitted first, and framebuffers get their space and pixels back.
+     */
+    private clearAtlas(): void {
+        this.submitPending();
+        this.atlasClearsThisFrame++;
+        this.atlasEpoch++;
+        this.atlasRegions = new WeakMap();
+        // Keep the white pixel at (0, 0).
+        this.shelfX = 1 + ATLAS_PAD;
+        this.shelfY = 0;
+        this.shelfRowH = 1 + ATLAS_PAD;
+        let encoder: GPUAny = null;
+        for (const rec of this.frameBuffers.values()) {
+            const region = this.reserveRegion(rec.region.w, rec.region.h);
+            if (!region) continue;
+            rec.region = region;
+            rec.image._tinytsAtlasRegion = region;
+            if (rec === this.boundFrameBuffer) continue; // copied when unbound
+            encoder ??= this.device.createCommandEncoder();
+            encoder.copyTextureToTexture(
+                { texture: rec.texture },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
+                { width: region.w, height: region.h },
+            );
+        }
+        if (encoder) this.device.queue.submit([encoder.finish()]);
+    }
+
+    /** Submit draws queued so far, so atlas writes after this don't change them. */
+    private submitPending(): void {
+        this.flush();
+        if (this.pass) {
+            this.pass.end();
+            this.pass = null;
+        }
+        if (this.commandEncoder) {
+            this.device.queue.submit([this.commandEncoder.finish()]);
+            this.commandEncoder = null;
+        }
     }
 
     /** Shelf-pack a w x h area in the atlas, or null when it's full. */
@@ -1720,6 +1824,7 @@ export class WebGPURenderer implements Renderer {
         if (this.shelfY + ph > ATLAS_SIZE) return null;
         const region: AtlasRegion = {
             atlas: this.atlasTexture,
+            epoch: this.atlasEpoch,
             x: this.shelfX,
             y: this.shelfY,
             w,
@@ -1734,7 +1839,7 @@ export class WebGPURenderer implements Renderer {
         return region;
     }
 
-    /** Re-upload a canvas that changed (a glyph atlas): same spot if it fits, else a new one. */
+    /** Re-upload a canvas that changed (a glyph atlas, or refreshTexture()): same spot if it fits, else a new one. */
     private refreshRegion(
         image: CanvasImageSource,
         region: AtlasRegion,
@@ -1744,6 +1849,8 @@ export class WebGPURenderer implements Renderer {
         if (img.width !== region.w || img.height !== region.h) {
             return this.packIntoAtlas(image);
         }
+        // Earlier draws this frame keep the old pixels.
+        this.submitPending();
         try {
             this.device.queue.copyExternalImageToTexture(
                 { source: image },

@@ -1,5 +1,6 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
+import { notifyGpuRestored } from "./gpuEvents";
 import { Color } from "./color";
 import { ensureDefaultFontFace } from "./font";
 import { layoutText, type VersionedCanvas } from "./glyphAtlas";
@@ -279,23 +280,23 @@ export class WebGL2Renderer implements Renderer {
     /** The WebGL2 rendering context. */
     readonly gl: WebGL2RenderingContext;
 
-    private program: WebGLProgram;
-    private vao: WebGLVertexArrayObject;
-    private buffer: WebGLBuffer;
-    private indexBuffer: WebGLBuffer;
-    private batchData: Float32Array;
-    private batchCount: number;
+    private program!: WebGLProgram;
+    private vao!: WebGLVertexArrayObject;
+    private buffer!: WebGLBuffer;
+    private indexBuffer!: WebGLBuffer;
+    private batchData!: Float32Array;
+    private batchCount!: number;
     private currentTex: WebGLTexture | null = null;
-    private texCache: Map<
+    private texCache!: Map<
         HTMLImageElement | HTMLCanvasElement | ImageBitmap,
         WebGLTexture
     >;
-    private whiteTex: WebGLTexture;
+    private whiteTex!: WebGLTexture;
     private postConfig?: PostProcessingConfig;
-    private postVao: WebGLVertexArrayObject;
-    private brightProgram: WebGLProgram;
-    private blurProgram: WebGLProgram;
-    private compositeProgram: WebGLProgram;
+    private postVao!: WebGLVertexArrayObject;
+    private brightProgram!: WebGLProgram;
+    private blurProgram!: WebGLProgram;
+    private compositeProgram!: WebGLProgram;
     private sceneBuffer: GLFrameBuffer | null = null;
     private bloomA: GLFrameBuffer | null = null;
     private bloomB: GLFrameBuffer | null = null;
@@ -307,13 +308,13 @@ export class WebGL2Renderer implements Renderer {
     /** Framebuffers made with createFrameBuffer, freed by destroy(). */
     private userFrameBuffers = new Set<FrameBuffer>();
     private frameIndex = 0;
-    private uViewSize: WebGLUniformLocation;
-    private uCamera: WebGLUniformLocation;
-    private uTex: WebGLUniformLocation;
-    private uUseTex: WebGLUniformLocation;
-    private uShape: WebGLUniformLocation;
-    private uShapeParams: WebGLUniformLocation;
-    private uPixelScale: WebGLUniformLocation;
+    private uViewSize!: WebGLUniformLocation;
+    private uCamera!: WebGLUniformLocation;
+    private uTex!: WebGLUniformLocation;
+    private uUseTex!: WebGLUniformLocation;
+    private uShape!: WebGLUniformLocation;
+    private uShapeParams!: WebGLUniformLocation;
+    private uPixelScale!: WebGLUniformLocation;
 
     private currentUseTex = -1;
     private currentShape = -1;
@@ -401,6 +402,50 @@ export class WebGL2Renderer implements Renderer {
         })!;
         this.gl = gl;
 
+        this.setupGL();
+
+        // A lost context (GPU reset, driver update, too many tabs) is restored
+        // by the browser only if the page asks for it with preventDefault().
+        canvas.addEventListener("webglcontextlost", this.onContextLost);
+        canvas.addEventListener("webglcontextrestored", this.onContextRestored);
+    }
+
+    /** True between a lost context and its restore; frames draw nothing. */
+    private lost = false;
+
+    private onContextLost = (e: Event): void => {
+        e.preventDefault();
+        this.lost = true;
+        console.warn("[tinyts] WebGL2 context lost; drawing resumes when the browser restores it");
+    };
+
+    private onContextRestored = (): void => {
+        this.lost = false;
+        // Every GL object died with the old context: build them again and
+        // let textures upload again the next time they're drawn.
+        this.texCache = new Map();
+        this.texVersions = new WeakMap();
+        this.sceneBuffer = this.bloomA = this.bloomB = null;
+        this.currentTex = null;
+        this.currentUseTex = -1;
+        this.currentShape = -1;
+        this.currentShapeParams = [0, 0, 0, 0];
+        this.batchCount = 0;
+        this.setupGL();
+        if (this.blendMode === "add") this.gl.blendFunc(this.gl.ONE, this.gl.ONE);
+        for (const fb of this.userFrameBuffers) {
+            const made = this.makeFrameBufferObjects(fb.width, fb.height);
+            fb.texture = made.texture;
+            fb.fbo = made.fbo;
+        }
+        console.warn("[tinyts] WebGL2 context restored");
+        notifyGpuRestored();
+    };
+
+    /** Create the programs, buffers and default state. Runs again after a lost context is restored. */
+    private setupGL(): void {
+        const gl = this.gl;
+
         this.program = createProgram(gl, VS, FS);
         gl.useProgram(this.program);
 
@@ -480,7 +525,7 @@ export class WebGL2Renderer implements Renderer {
         this.camPosY = this.viewHeight / 2;
         this.camZoom = 1;
         gl.uniform3f(this.uCamera, this.camPosX, this.camPosY, this.camZoom);
-    }
+        }
 
     private createWhiteTexture(): WebGLTexture {
         const gl = this.gl;
@@ -640,6 +685,10 @@ export class WebGL2Renderer implements Renderer {
 
     private flush(): void {
         if (this.batchCount === 0) return;
+        if (this.lost) {
+            this.batchCount = 0;
+            return;
+        }
 
         const gl = this.gl;
 
@@ -1146,6 +1195,13 @@ export class WebGL2Renderer implements Renderer {
 
     /** Create an offscreen WebGL framebuffer. */
     createFrameBuffer(width: number, height: number): FrameBuffer {
+        const { texture: tex, fbo } = this.makeFrameBufferObjects(width, height);
+        const fb = { texture: tex, fbo, width, height };
+        this.userFrameBuffers.add(fb);
+        return fb;
+    }
+
+    private makeFrameBufferObjects(width: number, height: number): { texture: WebGLTexture; fbo: WebGLFramebuffer } {
         const gl = this.gl;
         const tex = gl.createTexture()!;
         gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1176,14 +1232,14 @@ export class WebGL2Renderer implements Renderer {
         );
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-        const fb = { texture: tex, fbo, width, height };
-        this.userFrameBuffers.add(fb);
-        return fb;
+        return { texture: tex, fbo };
     }
 
     /** Delete every GL object this renderer made, then release the context. */
     destroy(): void {
         const gl = this.gl;
+        this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+        this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
         for (const tex of this.texCache.values()) gl.deleteTexture(tex);
         this.texCache.clear();
         for (const fb of this.userFrameBuffers) {

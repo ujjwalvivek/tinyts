@@ -105,9 +105,26 @@
             reg.registerComponentType("Combat", Combat);
             reg.registerComponentType("Item", Item);
 
-            const renderableEntities = reg.view(GridPos, Sprite);
-            const combatActors = reg.view(GridPos, Combat);
-            const itemsView = reg.view(GridPos, Item);
+            // reg.view() returns the matching entities as they are right now,
+            // so ask again each time instead of keeping one list.
+            const renderableEntities = () => reg.view(GridPos, Sprite);
+            const combatActors = () => reg.view(GridPos, Combat);
+            const itemsView = () => reg.view(GridPos, Item);
+
+            const wallTex = assets.makeWallTexture();
+            // Dark flagstone floor, so the brick walls stand out.
+            const floorTex = createTexture((ctx, w, h) => {
+                ctx.fillStyle = "#2a2b3d";
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = "#33354a";
+                ctx.fillRect(1, 1, 6, 6);
+                ctx.fillRect(9, 1, 6, 6);
+                ctx.fillRect(1, 9, 6, 6);
+                ctx.fillRect(9, 9, 6, 6);
+                ctx.fillStyle = "#3c3e55";
+                ctx.fillRect(2, 2, 2, 1);
+                ctx.fillRect(10, 10, 2, 1);
+            }, "rogue-floor", 16);
 
             const dungeonMap = [];
             const explored = [];
@@ -314,7 +331,7 @@
                 }
 
                 let attacked = false;
-                for (const e of combatActors) {
+                for (const e of combatActors()) {
                     const ePos = reg.getComponent(e, GridPos);
                     const eCom = reg.getComponent(e, Combat);
                     if (
@@ -355,7 +372,7 @@
                     pPos.y = ty;
                     playSound(sfx.blip({ volume: 0.05, pitch: 1.5 }));
 
-                    for (const itemEnt of itemsView) {
+                    for (const itemEnt of itemsView()) {
                         const iPos = reg.getComponent(itemEnt, GridPos);
                         const item = reg.getComponent(itemEnt, Item);
                         if (
@@ -401,7 +418,7 @@
                 const pCom = reg.getComponent(playerEntity, Combat);
                 if (!pPos || !pCom) return;
 
-                for (const e of combatActors) {
+                for (const e of combatActors()) {
                     const ePos = reg.getComponent(e, GridPos);
                     const eCom = reg.getComponent(e, Combat);
                     if (ePos && eCom && eCom.type === "enemy") {
@@ -440,7 +457,7 @@
                                 if (dungeonMap[ty]?.[tx] === "#")
                                     cellBlocked = true;
 
-                                for (const other of combatActors) {
+                                for (const other of combatActors()) {
                                     const oPos = reg.getComponent(
                                         other,
                                         GridPos,
@@ -511,31 +528,26 @@
                             const px = mapOffsetX + x * TILE_SZ;
                             const py = mapOffsetY + y * TILE_SZ;
 
-                            const tileColor = visible
-                                ? tileChar === "#"
-                                    ? "#313244"
-                                    : "#45475a"
-                                : tileChar === "#"
-                                  ? "rgba(49, 50, 68, 0.3)"
-                                  : "rgba(69, 71, 90, 0.3)";
-
-                            if (tileChar === "#") {
+                            drawSprite(
+                                tileChar === "#" ? wallTex : floorTex,
+                                vec2(px, py),
+                                vec2(TILE_SZ, TILE_SZ),
+                            );
+                            // Dim the floor so walls stand out, and dim
+                            // remembered tiles further so you can see what's in view.
+                            const shade = visible
+                                ? tileChar === "#" ? 0.15 : 0
+                                : 0.7;
+                            if (shade > 0)
                                 drawRect(
                                     vec2(px, py),
-                                    vec2(TILE_SZ - 1, TILE_SZ - 1),
-                                    tileColor,
+                                    vec2(TILE_SZ, TILE_SZ),
+                                    `rgba(17, 17, 27, ${shade})`,
                                 );
-                            } else {
-                                drawCircle(
-                                    vec2(px + TILE_SZ / 2, py + TILE_SZ / 2),
-                                    1.5,
-                                    tileColor,
-                                );
-                            }
                         }
                     }
 
-                    for (const entity of renderableEntities) {
+                    for (const entity of renderableEntities()) {
                         const gp = reg.getComponent(entity, GridPos);
                         const spr = reg.getComponent(entity, Sprite);
                         if (gp && spr && getVisible(gp.x, gp.y)) {
@@ -543,8 +555,9 @@
                                 mapOffsetX + gp.x * TILE_SZ + TILE_SZ / 2;
                             const py =
                                 mapOffsetY + gp.y * TILE_SZ + TILE_SZ / 2;
+                            drawCircle(vec2(px, py), 7, "rgba(17, 17, 27, 0.85)");
                             drawText(spr.char, vec2(px, py), {
-                                font: "bold 8.4px 'TinyTS'",
+                                font: "bold 11px 'TinyTS'",
                                 color: spr.color,
                                 align: "center",
                                 baseline: "middle",
