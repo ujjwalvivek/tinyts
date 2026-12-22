@@ -271,6 +271,8 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Draws the contents of a framebuffer to the screen.
 - **`getRendererStats(): RendererStats`**
   Returns per-frame renderer instrumentation counters for the active renderer.
+- **`setBlendMode(mode: 'normal' | 'add'): void`**
+  `'add'` makes the following draws brighten what's underneath (glows, fire, sparks); resets to `'normal'` every frame.
 - **`RendererStats`**
   Renderer instrumentation snapshot:
   `{ drawCalls: number, batchFlushes: number, textureSwitches: number, shapeSwitches: number, quads: number, overlayLineCalls: number, overlayTextCalls: number }`
@@ -558,10 +560,15 @@ Defined in [spatialGrid.ts](src/physics/spatialGrid.ts)
 
 Defined in [particlePresets.ts](src/plugins/particlePresets.ts)
 
-Accessible via `fx.*` namespace. Generates particle explosion definitions:
+Accessible via the `fx.*` namespace. Each returns an `EmitterConfig` for `getActiveEngine().particleSystem.addEmitter(...)`; pass `pos` and any overrides:
 
-- **`fx.explosion(overrides?: Partial<EmitParams>): EmitParams`**
-- **`fx.fire(overrides?: Partial<EmitParams>): EmitParams`**
-- **`fx.rain(overrides?: Partial<EmitParams>): EmitParams`**
-- **`fx.smoke(overrides?: Partial<EmitParams>): EmitParams`**
-- **`fx.sparks(overrides?: Partial<EmitParams>): EmitParams`**
+```ts
+const ps = getActiveEngine().particleSystem;
+ps.addEmitter(fx.explosion({ pos: vec2(x, y) }));
+const torch = ps.addEmitter(fx.fire({ pos: vec2(40, 200) })); // torch.stop() to end it
+```
+
+- Bursts that end on their own: `fx.explosion`, `fx.sparkBurst`, `fx.confetti`, `fx.dust`, `fx.magicSparkle`, `fx.pickup`.
+- Continuous until `stop()`: `fx.fire`, `fx.smoke`, `fx.trail`, `fx.bubble`, `fx.portal`, `fx.rain`, `fx.snow` (rain and snow fill `area`, 480 wide by default).
+
+Emitter options worth knowing: `shape: 'glow'` draws a soft light (pair with `additive: true` for fire and magic), `shape: 'streak'` draws a line along the velocity, and `area: vec2(w, h)` spawns anywhere in a box around `pos`. Particles look the same on Canvas2D, WebGL2 and WebGPU.

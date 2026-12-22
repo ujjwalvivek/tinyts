@@ -21,6 +21,10 @@ function createFakeContext(canvas) {
     scale(...args) { calls.push(['scale', ...args]); },
     rotate(...args) { calls.push(['rotate', ...args]); },
     fillRect(...args) { calls.push(['fillRect', ...args]); },
+    createRadialGradient(...args) {
+      calls.push(['createRadialGradient', ...args]);
+      return { addColorStop() {} };
+    },
     strokeRect(...args) { calls.push(['strokeRect', ...args]); },
     beginPath() { calls.push(['beginPath']); },
     closePath() { calls.push(['closePath']); },
@@ -253,6 +257,43 @@ test('procedural drawing functions invoke correct canvas 2d methods', async () =
   assert.ok(ctx.calls.some((call) => call[0] === 'quadraticCurveTo'));
 });
 
+
+test('setBlendMode switches Canvas2D compositing and resets each frame', async () => {
+  const seen = [];
+  const { dom, mod } = await setupEngine({
+    render() {
+      const ctx = dom.canvases[0].context;
+      seen.push(ctx.globalCompositeOperation);
+      mod.setBlendMode('add');
+      seen.push(ctx.globalCompositeOperation);
+    },
+  });
+  dom.runFrame(1);
+  dom.runFrame(2);
+  assert.deepEqual(seen, ['source-over', 'lighter', 'source-over', 'lighter']);
+  mod.engineStop();
+});
+
+test('glow particles draw soft radial gradients on Canvas2D and spawn inside their area', async () => {
+  const { dom, mod } = await setupEngine({
+    render() {
+      mod.getActiveEngine().particleSystem.render();
+    },
+  });
+  const sys = mod.getActiveEngine().particleSystem;
+  const e = sys.addEmitter({ count: 40, shape: 'glow', speed: [0, 0], life: [5, 5], area: mod.vec2(100, 20), pos: mod.vec2(200, 100) });
+  const live = sys.pool.filter((p) => p.active && p.emitter === e);
+  assert.equal(live.length, 40);
+  for (const p of live) {
+    assert.ok(p.x >= 150 && p.x <= 250, `x ${p.x}`);
+    assert.ok(p.y >= 90 && p.y <= 110, `y ${p.y}`);
+  }
+  assert.ok(new Set(live.map((p) => Math.round(p.x))).size > 10, 'spread across the area');
+  dom.runFrame(1);
+  const grads = dom.canvases[0].context.calls.filter((c) => c[0] === 'createRadialGradient');
+  assert.equal(grads.length, 40);
+  mod.engineStop();
+});
 
 test('tilemap draws tile images, colours where there is no image, and culls to a camera', async () => {
   const wall = { width: 16, height: 16, id: 'wall' };

@@ -179,6 +179,9 @@ export interface RendererBackend {
 }
 
 /** Backend-agnostic 2D renderer interface. */
+/** How new pixels combine with what's drawn: `normal` covers, `add` brightens (glows, fire, sparks). */
+export type BlendMode = "normal" | "add";
+
 export interface Renderer {
     /** The HTML canvas element used for rendering. */
     readonly canvas: HTMLCanvasElement;
@@ -199,6 +202,8 @@ export interface Renderer {
     setPostProcessing(config?: PostProcessingConfig): void;
     /** Release GPU resources (textures, buffers, programs, device). Called by `engineStop()`. */
     destroy(): void;
+    /** Set how following draws blend. Resets to `normal` at the start of each frame. */
+    setBlendMode(mode: BlendMode): void;
 
     /** Apply camera transform (center position and zoom). */
     setTransform(pos: Vec2, zoom: number): void;
