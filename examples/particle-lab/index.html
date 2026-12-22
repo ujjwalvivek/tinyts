@@ -47,18 +47,11 @@
                 display: flex;
                 align-items: center;
                 justify-content: center;
+                /* Keep the canvas clear of the particle counter above it. */
+                padding-top: 44px;
             }
 
             #canvas-container canvas {
-                position: absolute !important;
-                left: 50% !important;
-                top: 50% !important;
-                transform: translate(-50%, -50%) !important;
-                max-width: 100% !important;
-                max-height: 100% !important;
-                width: auto !important;
-                height: auto !important;
-                aspect-ratio: 16/9 !important;
                 border: 2px dashed #cba6f7;
             }
 
@@ -1636,6 +1629,8 @@
                 particleSprite = makeSprite();
 
                 var eng = tinyts.engineStart({
+                    parent: document.getElementById("canvas-container"),
+                    scaleMode: "fit",
                     size: { width: W, height: H },
                     pixelated: true,
                     fixedHz: 60,
@@ -1662,14 +1657,6 @@
                     },
                 });
 
-                document
-                    .getElementById("canvas-container")
-                    .appendChild(eng.canvasManager.canvas);
-                if (eng.overlayCanvas) {
-                    document
-                        .getElementById("canvas-container")
-                        .appendChild(eng.overlayCanvas);
-                }
 
                 if (eng) {
                     var orig = eng.config.update;
