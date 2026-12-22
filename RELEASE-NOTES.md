@@ -1,5 +1,9 @@
 # TinyTS Release Notes
 
+## v0.3.3
+
+- The README and docs homepage walk through the game island by island, with each picture next to its text, instead of a grid of pictures. The engine itself is unchanged.
+
 ## v0.3.2
 
 - Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart. It replaces the grapple runner.

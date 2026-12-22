@@ -11,17 +11,6 @@ A small 2D game engine for the browser, written in TypeScript. It draws with Web
 
 [Play Who Put the Lights Out?](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
 
-**Who Put the Lights Out?** is an island adventure where the map inks itself in as you walk. It has four islands: a meadow, a desert, a snowfield and one where the tide comes and goes. Each has a town, a dungeon and a boss, and there are three endings. The towns, the rooms and the bosses are made by hand, the islands and the way the dungeons join up come from a seed, and it loads no image, font or sound files. Its code is in [`game/`](https://github.com/ujjwalvivek/tinyts/tree/main/game).
-
-| | |
-| --- | --- |
-| ![The town with its lamps lit](media/game/town.webp) | ![The harbour and the old gate](media/game/harbour.webp) |
-| ![Swinging over the water in the dungeon](media/game/swing.webp) | ![Old Bramble, the first boss](media/game/bramble.webp) |
-| ![A desert town, the second island](media/game/parch.webp) | ![Hooking the boat over the reef](media/game/reef.webp) |
-| ![Hush, the town on the snow island](media/game/hush.webp) | ![The Frozen Bell, melting by firelight](media/game/bell.webp) |
-| ![The tide coming in on the last island](media/game/tide.webp) | ![Old Low, down in the dark](media/game/low.webp) |
-| ![The lighthouse at the end of the trail](media/game/lighthouse.webp) | ![The island on the map screen](media/game/map.webp) |
-
 ## Quick start
 
 ### One HTML file
@@ -130,6 +119,68 @@ None of these need an asset file. Each one makes something you can copy into a g
 | [Effect Maker](https://tinyts.ujjwalvivek.com/examples/particle-lab/) | 12 effects (explosion, fire, hit, pickup, heal, rain, snow…) as a `playEffect(x, y)` function |
 | [Level Generator](https://tinyts.ujjwalvivek.com/examples/tilemap-patterns/) | A playable dungeon, cave or platformer level from one call |
 | [Sound Lab](https://tinyts.ujjwalvivek.com/examples/sound-lab/) and [Sequencer Lab](https://tinyts.ujjwalvivek.com/examples/sequencer-lab/) | A `playSound({...})` line, or one of 7 ready-made songs (`music.adventure().play()`) as code |
+
+## A game made with it
+
+**Who Put the Lights Out?** is an island adventure. The lighthouse has gone out, every map has gone blank, and nobody is owning up. You ink your map back in by walking.
+
+![The island on the map screen](media/game/map.webp)
+
+The towns, the rooms and the bosses are made by hand. The islands, and the way the dungeons join up, come from a seed, so every new game is a different place. It loads no image, font or sound files: everything you see here is drawn in code.
+
+### The meadow
+
+You start in a town with no light. Find the oil that the slimes drank, and get its lamps lit again.
+
+![The town with its lamps lit](media/game/town.webp)
+
+Down by the harbour is an old gate, and behind it the Keeper's cellar.
+
+![The harbour and the old gate](media/game/harbour.webp)
+
+Somewhere in the cellar is an anchor on a rope. It swings you across water, and pulls crates and keys to you.
+
+![Swinging over the water in the dungeon](media/game/swing.webp)
+
+You'll want it for Old Bramble, the first boss.
+
+![Old Bramble, the first boss](media/game/bramble.webp)
+
+After that, the first lighthouse is yours to light.
+
+![The lighthouse at the end of the trail](media/game/lighthouse.webp)
+
+### The desert
+
+With the lighthouse lit, you can go to sea. There's a reef in the way, and the hook gets the boat over it.
+
+![Hooking the boat over the reef](media/game/reef.webp)
+
+On the other side is Parch, a town whose light is passed from mirror to mirror across the dunes. Somebody has turned the mirrors.
+
+![A desert town, the second island](media/game/parch.webp)
+
+### The snow
+
+In Hush everyone whispers, because of the avalanches. You carry a burning stick from fire to fire before it goes out.
+
+![Hush, the town on the snow island](media/game/hush.webp)
+
+Underneath it's dark. You find a lantern that breathes fire, and use it on a very large bell.
+
+![The Frozen Bell, melting by firelight](media/game/bell.webp)
+
+### The Drowned Isle
+
+The tide comes in and goes out while you play, and the sand it leaves behind is the way across.
+
+![The tide coming in on the last island](media/game/tide.webp)
+
+At the bottom is whoever put the lights out. What you do about that is up to you, and there are three ways it can end.
+
+![Old Low, down in the dark](media/game/low.webp)
+
+[Play it in your browser](https://tinyts.ujjwalvivek.com/game/), or read [its code and controls](https://github.com/ujjwalvivek/tinyts/tree/main/game).
 
 ## Pick a renderer
 
