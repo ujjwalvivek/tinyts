@@ -1,62 +1,63 @@
-import { engineStart, SceneManager, unlockAudio } from "@ujjwalvivek/tinyts";
-import { GameScene } from "./scenes/game";
+import { addTouchControls, bindAction, engineStart, getRendererStats, SceneManager, unlockAudio } from "@ujjwalvivek/tinyts/core";
+import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
+import { makeHeroArt } from "./actors/hero";
+import { makeSlimeArt } from "./actors/slimes";
+import { CELL, FEET, FOLK, person, type Facing } from "./art/people";
+import { makeProps } from "./art/props";
+import { Sheet, type Sprite } from "./art/sheet";
+import { load } from "./save";
+import { Play } from "./scenes/play";
+import { Title } from "./scenes/title";
+import type { Who } from "./story";
+import { makeGrain } from "./world/ground";
+import { makeUi, VIEW } from "./ui";
 
-const sm = new SceneManager();
-const gameScene = new GameScene();
-sm.push(gameScene);
+/** Draw everything the game uses, once. */
+function makeArt() {
+    const people = new Sheet(), things = new Sheet();
+    const hero = makeHeroArt(people);
+    const slime = makeSlimeArt(people);
+    const folk = {} as Record<Who, Record<Facing, Sprite[]>>;
+    for (const who of ["maren", "finn", "odile"] as const) {
+        const all = (folk[who] = {} as Record<Facing, Sprite[]>);
+        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => person(g, FOLK[who], f, { breath: b }, b + 60)));
+    }
+    return { hero, slime, folk, props: makeProps(things), ui: makeUi(new Sheet()), grain: makeGrain() };
+}
+export type Art = ReturnType<typeof makeArt>;
+
+const art = makeArt();
+const scenes = new SceneManager();
 
 engineStart({
-    size: { width: 1280, height: 720 },
+    size: { width: VIEW.w, height: VIEW.h },
+    pixelated: false,
+    renderers: [webgl2Renderer],
     parent: document.querySelector<HTMLElement>("#app") ?? undefined,
-    scaleMode: "fit",
-    pixelated: true,
-    webgpu: true,
-    post: {
-        bloom: {
-            threshold: 0.46,
-            softKnee: 0.2,
-            intensity: 0.82,
-            radius: 1.15,
-            passes: 2,
-            resolutionScale: 1.0,
-        },
-        colorGrade: {
-            contrast: 1.04,
-            saturation: 1.03,
-            gamma: 0.98,
-            temperature: -0.02,
-        },
-        vignette: {
-            intensity: 0.11,
-            radius: 0.78,
-            softness: 0.42,
-        },
-        grain: {
-            amount: 0.0050,
-            scale: 1.5,
-            animated: true,
-        },
-        atmosphere: {
-            intensity: 0.85,
-            color: [0.07, 0.1, 0.13],
-            start: 0.0,
-            end: 0.45,
-            noiseAmount: 0.0015,
-            noiseScale: 128,
-        },
-    },
-    update(dt) {
-        sm.update(dt);
-    },
-    render() {
-        sm.render();
-    },
+    update: (dt) => scenes.update(dt),
+    render: () => scenes.render(),
 });
 
-const unlockHandler = () => {
-    unlockAudio();
-    window.removeEventListener("click", unlockHandler);
-    window.removeEventListener("keydown", unlockHandler);
+bindAction("left", ["ArrowLeft", "KeyA", "Gamepad14"]);
+bindAction("right", ["ArrowRight", "KeyD", "Gamepad15"]);
+bindAction("up", ["ArrowUp", "KeyW", "Gamepad12"]);
+bindAction("down", ["ArrowDown", "KeyS", "Gamepad13"]);
+bindAction("slash", ["Space", "KeyJ", "Gamepad2"]);
+bindAction("act", ["KeyE", "Enter", "Gamepad0"]);
+bindAction("map", ["KeyM", "Tab", "Gamepad3"]);
+addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
+
+// The seed can come from the address, so a sea can be shared as a link.
+const asked = Number(new URLSearchParams(location.search).get("sea")) || null;
+const saved = load();
+const start = (fresh: boolean) => {
+    const old = !fresh && saved ? saved : null;
+    const play = new Play(art, old?.seed ?? asked ?? 1 + Math.floor(Math.random() * 99999), old);
+    scenes.replace(play);
+    addEventListener("pagehide", () => play.save());
+    // For checks and screenshots: open the page with ?debug.
+    if (location.search.includes("debug")) Object.assign(globalThis, { play, drawn: getRendererStats });
 };
-window.addEventListener("click", unlockHandler);
-window.addEventListener("keydown", unlockHandler);
+scenes.push(new Title(art, saved && (!asked || asked === saved.seed) ? saved.seed : null, start));
+
+for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => unlockAudio(), { once: true });

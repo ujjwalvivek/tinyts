@@ -6,6 +6,6 @@
     "customJs": "examples/public/customTheme.js",
     "navigationLinks": {
         "Examples": "/examples/index.html",
-        "Untitled Game": "/game"
+        "Who Put the Lights Out?": "/game"
     }
 }

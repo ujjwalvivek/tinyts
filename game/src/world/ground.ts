@@ -1,0 +1,214 @@
+import { clamp, fractalNoise2D, noise2D, refreshTexture, type Camera, drawSprite, vec2 } from "@ujjwalvivek/tinyts/core";
+import { canvas, dot, INK, pen, steady, wobble, type Ctx } from "../art/ink";
+import { FACE, H, TILE, W, type Land } from "./land";
+
+// The island painted as one big chart, in squares as you get near them.
+// A square is painted once; a few canvases are reused for all of them.
+
+const SIDE = 256; // screen pixels
+const COLS = Math.ceil((W * TILE) / SIDE);
+const ROWS = Math.ceil((H * TILE) / SIDE);
+const POOL = 42;
+
+export const PAPER = [243, 230, 200];
+const LAND_A = [186, 200, 140], LAND_B = [158, 184, 126], SEA = [122, 178, 186], SAND = [238, 210, 150], HILL = [214, 196, 158], STONE = [176, 152, 140], TRACK = [247, 234, 204], EDGE = [112, 140, 96], INKED = [43, 37, 54];
+
+const ease = (a: number, b: number, x: number) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+};
+const hash = (x: number, y: number) => {
+    let h = Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Noise baked once into a repeating square, since the painter reads it for every pixel. */
+const baked = (n: number, f: (x: number, y: number) => number) => {
+    const a = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) a[y * n + x] = f(x, y);
+    return (x: number, y: number) => a[(y & (n - 1)) * n + (x & (n - 1))];
+};
+/** Fold the edges over each other so the square repeats without a seam. */
+const tiling = (n: number, f: (x: number, y: number) => number) => (x: number, y: number) => {
+    const u = x / n, v = y / n;
+    return (f(x, y) * (1 - u) + f(x - n, y) * u) * (1 - v) + (f(x, y - n) * (1 - u) + f(x - n, y - n) * u) * v;
+};
+const fibre = baked(256, tiling(256, (x, y) => noise2D(x / 2.2 + 900, y / 7 + 900, 5) * 0.5 + hash(x, y) * 0.5));
+const cloud = baked(512, tiling(512, (x, y) => fractalNoise2D(x / 46 + 90, y / 46 + 90, 4, 2, 0.5, 23)));
+const shakeX = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 1) - 0.5) * 5));
+const shakeY = baked(256, tiling(256, (x, y) => (noise2D(x / 11 + 90, y / 11 + 90, 2) - 0.5) * 5));
+const gaps = baked(512, tiling(512, (x, y) => noise2D(x / 40 + 30, y / 40 + 30, 60)));
+
+const col = [0, 0, 0];
+const mix = (t: number[], a: number) => {
+    col[0] += (t[0] - col[0]) * a;
+    col[1] += (t[1] - col[1]) * a;
+    col[2] += (t[2] - col[2]) * a;
+};
+
+/** The colour of the chart at a pixel, written into col. scale is pixels per sample, for line widths. */
+function colour(land: Land, px: number, py: number, scale: number) {
+    col[0] = PAPER[0]; col[1] = PAPER[1]; col[2] = PAPER[2];
+    const x = px / TILE, y = py / TILE;
+    const wash = cloud(px, py);
+    const wx = (px + shakeX(px, py)) / TILE, wy = (py + shakeY(px, py)) / TILE;
+    const h = land.height(wx, wy);
+    const e = 0.5 / TILE;
+    const slope = Math.hypot(land.height(wx + e, wy) - land.height(wx - e, wy), land.height(wx, wy + e) - land.height(wx, wy - e)) + 1e-5;
+    const line = (iso: number, w: number) => clamp((w / 2 + 0.5 * scale - Math.abs(h - iso) / slope) / scale, 0, 1);
+    let ink = 0;
+    if (h > 0) {
+        const p = land.hill(x, y), d = land.path(x, y);
+        const face = p <= 0 && p > -9 && land.cliff(x, y);
+        if (h < 0.045 && d > -0.2) mix(SAND, 0.75);
+        else mix(wash > 0.5 ? LAND_A : LAND_B, 0.5 + wash * 0.55);
+        if (p > 0) mix(HILL, 0.5);
+        if (face) mix(STONE, 0.62);
+        else if (d < 0 && p <= 0) mix(TRACK, 0.9);
+        mix(EDGE, (1 - ease(0.045, 0.058, h)) * ease(0.04, 0.047, h) * 0.4);
+        if (!face && p < 0 && Math.abs(d) < 0.1 && (((px + py * 2) >> 2) % 3)) {
+            const s = Math.hypot(land.path(x + e, y) - land.path(x - e, y), land.path(x, y + e) - land.path(x, y - e)) + 1e-5;
+            ink = clamp((0.7 + 0.5 * scale - Math.abs(d) / s) / scale, 0, 1) * 0.6;
+        }
+    } else {
+        mix(SEA, 0.24 + 0.68 * ease(-0.17, 0, h) + (wash - 0.5) * 0.45);
+        if (h > -0.1) for (const [iso, a] of RINGS) if (gaps(px + iso * 9000, py) > 0.24) ink = Math.max(ink, line(iso, 1.4) * a);
+    }
+    if (h < 0.05 && h > -0.05) ink = Math.max(ink, line(0, 3.2));
+    mix(INKED, ink * 0.92);
+    const shade = 1 + (fibre(px, py) - 0.5) * 0.075 + (cloud(px + 99, (py >> 1) + 200) - 0.5) * 0.1;
+    col[0] *= shade; col[1] *= shade; col[2] *= shade;
+}
+const RINGS = [[-0.012, 0.75], [-0.028, 0.5], [-0.05, 0.34], [-0.078, 0.2]];
+
+/** Cliffs drawn the way old maps do it: short strokes falling from the edge. */
+function cliffs(g: Ctx, land: Land, x0: number, y0: number) {
+    const hill = (x: number, y: number) => land.hill(x / TILE, y / TILE);
+    const dry = (x: number, y: number) => land.height(x / TILE, y / TILE) > 0.03;
+    for (let x = Math.ceil((x0 - 12) / 6) * 6; x < x0 + SIDE + 12; x += 6)
+        for (let y = Math.floor((y0 - 70) / 4) * 4; y < y0 + SIDE + 8; y += 4) {
+            const a = hill(x, y), b = hill(x, y + 4);
+            if (a <= 0 || b > 0 || !dry(x, y + 8)) continue;
+            steady(x * 31 + y * 7);
+            const edge = y + (a / (a - b)) * 4;
+            if (x % 18) pen(g, [[x, edge], [x + wobble(-2.5, 2.5), edge + wobble(20, 48)]], 1.7);
+            if (hash(x, y) > 0.6) pen(g, [[x - 4, edge + FACE * TILE], [x + 5, edge + FACE * TILE + 1]], 1.4);
+        }
+
+    // The edge itself, traced through the squares it crosses.
+    const n = 8;
+    const shake = (x: number, y: number): [number, number] => [x + (noise2D(x / 9, y / 9, 71) - 0.5) * 3, y + (noise2D(x / 9, y / 9, 72) - 0.5) * 3];
+    for (let y = Math.floor((y0 - n) / n) * n; y < y0 + SIDE + n; y += n) for (let x = Math.floor((x0 - n) / n) * n; x < x0 + SIDE + n; x += n) {
+        const [a, b, c, d] = [hill(x, y), hill(x + n, y), hill(x + n, y + n), hill(x, y + n)];
+        const up = [a > 0, b > 0, c > 0, d > 0];
+        const count = up.filter(Boolean).length;
+        if (count === 0 || count === 4 || !dry(x + 4, y + 4)) continue;
+        const at: [number, number][] = [];
+        if (up[0] !== up[1]) at.push([x + (a / (a - b)) * n, y]);
+        if (up[1] !== up[2]) at.push([x + n, y + (b / (b - c)) * n]);
+        if (up[2] !== up[3]) at.push([x + (d / (d - c)) * n, y + n]);
+        if (up[3] !== up[0]) at.push([x, y + (a / (a - d)) * n]);
+        for (let k = 0; k + 1 < at.length; k += 2) {
+            g.strokeStyle = INK;
+            // Heavier where the cliff falls towards you.
+            g.lineWidth = (d < a || c < b ? 3 : 2) * (0.85 + noise2D(x / 14, y / 14, 73) * 0.35);
+            g.beginPath();
+            g.moveTo(...shake(...at[k]));
+            g.lineTo(...shake(...at[k + 1]));
+            g.stroke();
+        }
+    }
+}
+
+function tufts(g: Ctx, land: Land, x0: number, y0: number) {
+    for (const t of land.tufts) {
+        const x = t.x * TILE, y = t.y * TILE;
+        if (x < x0 - 10 || y < y0 - 12 || x > x0 + SIDE + 10 || y > y0 + SIDE + 12) continue;
+        steady(x * 5 + y);
+        if (t.v < 7) for (let i = -1; i < 2; i++) pen(g, [[x + i * 3, y], [x + i * 5, y - (i ? 6 : 8)]], 1.2, "#4d6a48");
+        else {
+            pen(g, [[x, y - 3], [x, y + 2]], 1.1);
+            dot(g, x, y - 5, 2.3, 2.3, t.v === 9 ? "#e8743a" : "#f7ead0");
+            if (t.v !== 9) dot(g, x, y - 5, 0.9, 0.9, "#c98a2f");
+        }
+    }
+}
+
+export class Ground {
+    private pool: { c: HTMLCanvasElement; at: number; used: number }[] = [];
+    private tick = 0;
+    /** Squares painted so far, for measuring. */
+    painted = 0;
+
+    constructor(private land: Land) {}
+
+    private paint(c: HTMLCanvasElement, at: number) {
+        const x0 = (at % COLS) * SIDE, y0 = ((at / COLS) | 0) * SIDE;
+        const g = c.getContext("2d")!;
+        const n = c.width, step = SIDE / n;
+        const im = g.createImageData(n, n);
+        const d = im.data;
+        for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
+            colour(this.land, x0 + x * step, y0 + y * step, step);
+            d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
+        }
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.putImageData(im, 0, 0);
+        g.setTransform(1 / step, 0, 0, 1 / step, -x0 / step, -y0 / step);
+        cliffs(g, this.land, x0, y0);
+        tufts(g, this.land, x0, y0);
+        this.painted++;
+    }
+
+    private square(at: number) {
+        let s = this.pool.find((q) => q.at === at);
+        if (!s) {
+            if (this.pool.length < POOL) this.pool.push((s = { c: canvas(SIDE, SIDE, undefined, 1), at, used: 0 }));
+            else {
+                s = this.pool.reduce((a, b) => (a.used < b.used ? a : b));
+                s.at = at;
+                refreshTexture(s.c);
+            }
+            this.paint(s.c, at);
+        }
+        s.used = this.tick;
+        return s;
+    }
+
+    /** Draw what the camera sees, and paint one nearby square ahead of time. */
+    draw(camera: Camera) {
+        this.tick++;
+        const [hw, hh] = [camera.size.x / 2 / camera.zoom + 8, camera.size.y / 2 / camera.zoom + 8];
+        const range = (m: number) => [
+            clamp(Math.floor((camera.pos.x - hw - m) / SIDE), 0, COLS - 1), clamp(Math.floor((camera.pos.x + hw + m) / SIDE), 0, COLS - 1),
+            clamp(Math.floor((camera.pos.y - hh - m) / SIDE), 0, ROWS - 1), clamp(Math.floor((camera.pos.y + hh + m) / SIDE), 0, ROWS - 1),
+        ];
+        const [x0, x1, y0, y1] = range(0);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) drawSprite(this.square(y * COLS + x).c, vec2(x * SIDE, y * SIDE), vec2(SIDE, SIDE));
+        const [a0, a1, b0, b1] = range(150);
+        for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) if (!this.pool.some((q) => q.at === y * COLS + x)) return void this.square(y * COLS + x);
+    }
+}
+
+/** Paper grain on its own, to lay over bare paper and drawings alike. */
+export const makeGrain = () => canvas(512, 512, (g) => {
+    const im = g.createImageData(512, 512);
+    for (let y = 0, i = 0; y < 512; y++) for (let x = 0; x < 512; x++, i += 4) {
+        im.data[i] = 96; im.data[i + 1] = 70; im.data[i + 2] = 40;
+        im.data[i + 3] = clamp((fibre(x, y) - 0.42) * 34 + (cloud(x, y) - 0.4) * 60, 0, 60);
+    }
+    g.putImageData(im, 0, 0);
+}, 1);
+
+/** The whole island small, for the map screen. One pixel is `step` pixels of world. */
+export function miniature(land: Land, step: number): ImageData {
+    const w = Math.floor((W * TILE) / step), h = Math.floor((H * TILE) / step);
+    const im = new ImageData(w, h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+        colour(land, x * step, y * step, step * 0.55);
+        const p = land.hill((x * step) / TILE, (y * step) / TILE), q = land.hill((x * step) / TILE, ((y + 1) * step) / TILE);
+        if (p > 0 !== q > 0 && land.height((x * step) / TILE, (y * step) / TILE) > 0.03) mix(INKED, 0.75);
+        im.data[i] = col[0]; im.data[i + 1] = col[1]; im.data[i + 2] = col[2]; im.data[i + 3] = 255;
+    }
+    return im;
+}

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Untitled Game is now "Who Put the Lights Out?", an island adventure drawn like a sea chart, with a handmade town on a seeded island. It replaces the grapple runner.
 - WebGL2: the first time an image is drawn, the sprite drawn just before it no longer flashes that image for one frame.
 - `pixelated: false` now smooths images that are drawn larger or smaller than they are, on every renderer. Before, it only smoothed the canvas and sprites kept hard pixels.
 

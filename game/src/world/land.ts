@@ -1,0 +1,342 @@
+import { clamp, createRng, fractalNoise2D, lerp, noise2D } from "@ujjwalvivek/tinyts/core";
+import type { Pt } from "../art/ink";
+import { LAND_AT, SEA_AT, TOWN, type House, type Spot } from "./town";
+
+// One seeded island with the handmade town set on its shore. Everything here
+// is plain data in tiles, with no drawing, so it can be checked without a browser.
+
+export const TILE = 32;
+export const W = 112;
+export const H = 84;
+/** How far below its edge a cliff's face reaches, in tiles. */
+export const FACE = 1.7;
+
+export type ThingKind = "tree" | "bush" | "rock";
+export interface Thing extends Spot { kind: ThingKind; v: number }
+
+export interface Land {
+    seed: number;
+    /** Where the town's corner sits. */
+    town: Spot;
+    /** Above 0 is land, below is sea. */
+    height: (x: number, y: number) => number;
+    /** Above 0 is on top of a hill. */
+    hill: (x: number, y: number) => number;
+    /** Below 0 is on a path. */
+    path: (x: number, y: number) => number;
+    cliff: (x: number, y: number) => boolean;
+    solid: (x: number, y: number) => boolean;
+    things: Thing[];
+    tufts: (Spot & { v: number })[];
+    waves: (Spot & { v: number })[];
+    lighthouse: Spot;
+    chests: Spot[];
+    slimes: (Spot & { big: boolean })[];
+}
+
+const smooth = (a: number, b: number, x: number) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+};
+
+// Fields are kept on a grid four times finer than tiles and read back smoothly.
+const Q = 4;
+const GW = W * Q + 1;
+const GH = H * Q + 1;
+const table = (f: (x: number, y: number) => number) => {
+    const a = new Float32Array(GW * GH);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) a[j * GW + i] = f(i / Q, j / Q);
+    return a;
+};
+const reader = (a: Float32Array) => (x: number, y: number) => {
+    x = clamp(x * Q, 0, GW - 1.001);
+    y = clamp(y * Q, 0, GH - 1.001);
+    const i = x | 0, j = y | 0, u = x - i, v = y - j, k = j * GW + i;
+    return (a[k] * (1 - u) + a[k + 1] * u) * (1 - v) + (a[k + GW] * (1 - u) + a[k + GW + 1] * u) * v;
+};
+
+function toSegment(px: number, py: number, [ax, ay]: Pt, [bx, by]: Pt) {
+    const dx = bx - ax, dy = by - ay;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+
+/** Steps from a start over open ground, on a half-tile grid. -1 is unreachable. */
+export const NW = W * 2;
+export const NH = H * 2;
+export function walk(from: Spot, solid: (x: number, y: number) => boolean): Int32Array {
+    const d = new Int32Array(NW * NH).fill(-1);
+    const start = Math.round(from.y * 2) * NW + Math.round(from.x * 2);
+    const q = [start];
+    d[start] = 0;
+    for (let i = 0; i < q.length; i++) {
+        const c = q[i], x = c % NW, y = (c / NW) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy, n = ny * NW + nx;
+            if (nx < 0 || ny < 0 || nx >= NW || ny >= NH || d[n] >= 0 || blocked(nx / 2, ny / 2, solid)) continue;
+            // The way between must be clear too, since people don't move in half tiles.
+            if (blocked(x / 2 + dx / 8, y / 2 + dy / 8, solid) || blocked(x / 2 + dx / 4, y / 2 + dy / 4, solid) || blocked(x / 2 + dx * 0.375, y / 2 + dy * 0.375, solid)) continue;
+            d[n] = d[c] + 1;
+            q.push(n);
+        }
+    }
+    return d;
+}
+
+/** Can someone stand here? They take up a little room. */
+export const BODY = 0.28;
+export const blocked = (x: number, y: number, solid: (x: number, y: number) => boolean) =>
+    solid(x - BODY, y) || solid(x + BODY, y) || solid(x, y - BODY * 0.7) || solid(x, y + BODY * 0.7) || solid(x, y);
+
+/** Cut a way through the hills to the largest part you can't reach. False when there is none. */
+function openPass(from: Spot, solid: (x: number, y: number) => boolean, height: (x: number, y: number) => number, hill: Float32Array, gate: Spot): boolean {
+    const reach = walk(from, solid);
+    const seen = new Uint8Array(reach.length);
+    let target = -1, most = 240;
+    for (let i = 0; i < reach.length; i++) {
+        if (seen[i] || reach[i] >= 0 || blocked((i % NW) / 2, ((i / NW) | 0) / 2, solid)) continue;
+        const q = [i];
+        seen[i] = 1;
+        for (let k = 0; k < q.length; k++) for (const n of [q[k] + 1, q[k] - 1, q[k] + NW, q[k] - NW])
+            if (n >= 0 && n < reach.length && !seen[n] && reach[n] < 0 && !blocked((n % NW) / 2, ((n / NW) | 0) / 2, solid)) { seen[n] = 1; q.push(n); }
+        if (q.length > most) { most = q.length; target = q[q.length >> 1]; }
+    }
+    if (target < 0) return false;
+    // Cheapest way over dry land, where climbing costs six times walking.
+    const cost = new Float32Array(reach.length).fill(1e9);
+    const back = new Int32Array(reach.length);
+    const rings: number[][] = [[target]];
+    cost[target] = 0;
+    let end = -1;
+    for (let c = 0; c < rings.length && end < 0; c++) for (const i of rings[c] ?? []) {
+        if (cost[i] < c) continue;
+        if (reach[i] >= 0) { end = i; break; }
+        for (const n of [i + 1, i - 1, i + NW, i - NW]) {
+            const x = (n % NW) / 2, y = ((n / NW) | 0) / 2;
+            if (n < 0 || n >= reach.length || height(x, y) < 0.035) continue;
+            const price = c + (blocked(x, y, solid) ? (Math.hypot(x - gate.x, y - gate.y) < 9 ? 60 : 6) : 1);
+            if (price < cost[n]) { cost[n] = price; back[n] = i; (rings[price] ??= []).push(n); }
+        }
+    }
+    if (end < 0) return false;
+    for (let i = end; i !== target; i = back[i]) {
+        const cx = (i % NW) / 2, cy = ((i / NW) | 0) / 2;
+        for (let j = Math.max(0, Math.floor((cy - 8) * Q)); j < Math.min(GH, (cy + 5) * Q); j++)
+            for (let k = Math.max(0, Math.floor((cx - 5) * Q)); k < Math.min(GW, (cx + 5) * Q); k++) {
+                // Wider to the north, where a cliff's face hangs into the pass.
+                const dy = j / Q - cy;
+                hill[j * GW + k] = Math.min(hill[j * GW + k], Math.hypot(k / Q - cx, dy < 0 ? dy * 0.5 : dy) - 1.5 - noise2D(k / Q / 1.9 + 50, j / Q / 1.9 + 50, 41) * 2.2);
+            }
+    }
+    return true;
+}
+
+/** Passes can leave slivers of hill behind. Flatten those. */
+function dropSlivers(hill: Float32Array) {
+    const seen = new Uint8Array(hill.length);
+    for (let i = 0; i < hill.length; i++) {
+        if (seen[i] || hill[i] <= 0) continue;
+        const q = [i];
+        seen[i] = 1;
+        for (let k = 0; k < q.length; k++) for (const n of [q[k] + 1, q[k] - 1, q[k] + GW, q[k] - GW])
+            if (hill[n] > 0 && !seen[n]) { seen[n] = 1; q.push(n); }
+        if (q.length < 26 * Q * Q) for (const n of q) hill[n] = -0.5;
+    }
+}
+
+/** Make an island. A few seeds give one too cramped to explore, so those try again. */
+export function makeLand(seed: number): Land {
+    for (let i = 0; ; i++) {
+        const land = attempt(seed + i * 100003);
+        if (land || i > 20) return { ...land!, seed };
+    }
+}
+
+function attempt(seed: number): Land | null {
+    const raw = (x: number, y: number) => {
+        const dx = x / W - 0.5, dy = y / H - 0.5, r = dx * dx + dy * dy;
+        const edge = Math.min(x, y, W - x, H - y);
+        return fractalNoise2D(x / 15, y / 15, 4, 2, 0.5, seed) * 0.9 - 0.2 - r * 2.1 - (1 - smooth(2, 9, edge)) * 0.6;
+    };
+
+    // Find a shore where the town fits: land under the houses, sea off the pier.
+    let best = -99;
+    const town = { x: 0, y: 0 };
+    for (let oy = 5; oy < H - TOWN.h - 5; oy++)
+        for (let ox = 4; ox < W - TOWN.w - 4; ox++) {
+            let s = 0;
+            for (const [x, y] of LAND_AT) s += Math.min(raw(ox + x, oy + y), 0.12);
+            for (const [x, y] of SEA_AT) s -= Math.max(raw(ox + x, oy + y), -0.14) * 1.4;
+            // Open sea further out, so the boat has somewhere to go.
+            for (const [x, y] of [[31, 15], [27, 20]]) s -= Math.max(raw(ox + x, oy + y), -0.1);
+            if (s > best) { best = s; town.x = ox; town.y = oy; }
+        }
+    const here = <T extends Spot>(p: T): T => ({ ...p, x: p.x + town.x, y: p.y + town.y });
+
+    const height = table((x, y) => {
+        const h = raw(x, y), tx = x - town.x, ty = y - town.y;
+        if (tx < -9 || ty < -9 || tx > TOWN.w + 9 || ty > TOWN.h + 9) return h;
+        let a = 0, b = 0;
+        for (const [px, py, r] of LAND_AT) a = Math.max(a, 1 - smooth(r * 0.6, r * 1.5, Math.hypot(tx - px, ty - py)));
+        for (const [px, py, r] of SEA_AT) b = Math.max(b, 1 - smooth(r * 0.6, r * 1.4, Math.hypot(tx - px, ty - py)));
+        return lerp(lerp(h, 0.16, a * 0.9), -0.14, b * (1 - a * 0.7));
+    });
+    const h = reader(height);
+
+    // Hills: a ridge behind the town with the old gate in it, and a few inland.
+    const hillAt = table((x, y) => {
+        const tx = x - town.x, ty = y - town.y;
+        const n = fractalNoise2D(x / 5, 7, 3, 2, 0.5, seed + 9);
+        const bump = 1 + n * 3 + smooth(16, 20, tx) * 0.9 - smooth(24, 28, tx) * 1.2 - smooth(9, 12, tx) * (1 - smooth(14, 18, tx)) * 1.4;
+        const lip = lerp(bump, 3, 1 - smooth(1.5, 3, Math.abs(tx - TOWN.gate.x)));
+        const back = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 13) * 4;
+        // The ridge bends away from town at both ends, so it tapers off instead of stopping dead.
+        const past = Math.max(0, -1 - tx, tx - TOWN.w + 1) + (n - 0.5) * 1.5;
+        const ridge = Math.min(lip - ty - Math.max(0, past) ** 2 * 0.3, ty + 6 + back);
+        const far = Math.max(-tx, tx - TOWN.w, -7 - ty, ty - TOWN.h);
+        const inland = (fractalNoise2D(x / 10, y / 10, 3, 2, 0.5, seed + 31) - 0.585) * 14 - Math.max(0, 4 - far) * 3;
+        return Math.min(Math.max(ridge, inland), (h(x, y) - 0.045) * 14);
+    });
+    const hill = reader(hillAt);
+    const cliff = (x: number, y: number) => {
+        if (hill(x, y) > 0) return false;
+        for (let k = 0.2; k <= FACE; k += 0.25) if (hill(x, y - k) > 0) return true;
+        return false;
+    };
+
+    const houses: House[] = TOWN.houses.map(here);
+    const pier = { x0: TOWN.pier.x0 + town.x - 0.6, x1: TOWN.pier.x1 + town.x, y0: TOWN.pier.y0 + town.y, y1: TOWN.pier.y1 + town.y };
+    const garden = { x0: TOWN.garden.x0 + town.x, x1: TOWN.garden.x1 + town.x, y0: TOWN.garden.y0 + town.y, y1: TOWN.garden.y1 + town.y };
+    const posts: [Spot, number][] = [[here(TOWN.well), 0.75], ...TOWN.lamps.map((l): [Spot, number] => [here(l), 0.22]), [here(TOWN.sign), 0.3], [here(TOWN.maren), 0.35], [here(TOWN.finn), 0.35], [here(TOWN.odile), 0.35]];
+    const gate = here(TOWN.gate);
+    const onPier = (x: number, y: number) => x > pier.x0 && x < pier.x1 && y > pier.y0 && y < pier.y1;
+    const ground = (x: number, y: number) => {
+        if (onPier(x, y)) return false;
+        if (x < 1 || y < 1 || x > W - 1 || y > H - 1 || h(x, y) < 0.004) return true;
+        if (Math.abs(x - gate.x) < 1.7 && y > gate.y - 3 && y < gate.y) return true;
+        if (hill(x, y) > -0.1 || cliff(x, y)) return true;
+        for (const b of houses) if (Math.abs(x - b.x) < b.w / 2 && y > b.y - 1.9 && y < b.y) return true;
+        if (x > garden.x0 && x < garden.x1 && y > garden.y0 - 0.2 && y < garden.y1 + 0.5) return true;
+        return posts.some(([p, r]) => Math.hypot(x - p.x, (y - p.y) * 1.3) < r);
+    };
+    const bits = new Uint8Array(GW * GH);
+    const settle = () => { for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) bits[j * GW + i] = ground(i / Q, j / Q) ? 1 : 0; };
+    settle();
+    const grid = (x: number, y: number) => bits[clamp(Math.round(y * Q), 0, GH - 1) * GW + clamp(Math.round(x * Q), 0, GW - 1)] === 1;
+    const start = here(TOWN.hero);
+    // Hills can wall off half the island, so cut passes until you can get around.
+    for (let i = 0; i < 7 && openPass(start, grid, h, hillAt, gate); i++) settle();
+    dropSlivers(hillAt);
+    settle();
+
+    // The lighthouse stands on the walkable shore furthest from town.
+    const steps = walk(start, grid);
+    const cell = (i: number): Spot => ({ x: (i % NW) / 2, y: ((i / NW) | 0) / 2 });
+    let far = 0, lighthouse = start;
+    for (let i = 0; i < steps.length; i++) {
+        if (steps[i] <= far) continue;
+        const p = cell(i);
+        const roomy = [[-1.6, 0], [1.6, 0], [0, -2.4], [0, 1.6], [-1.2, 1], [1.2, 1], [-1.2, -1.6], [1.2, -1.6]].every(([dx, dy]) => !grid(p.x + dx, p.y + dy));
+        if (roomy && h(p.x, p.y) < 0.13) { far = steps[i]; lighthouse = p; }
+    }
+    for (let j = Math.ceil((lighthouse.y - 1.3) * Q); j < lighthouse.y * Q; j++) for (let i = Math.ceil((lighthouse.x - 1.1) * Q); i <= (lighthouse.x + 1.1) * Q; i++) bits[j * GW + i] = 1;
+    // A trail from the square to its door: walk downhill on the step counts.
+    const way = walk(start, grid);
+    if (way[Math.round(lighthouse.y * 2 + 1) * NW + Math.round(lighthouse.x * 2)] < 90) return null;
+    const trail: Pt[] = [];
+    let at = Math.round(lighthouse.y * 2 + 1) * NW + Math.round(lighthouse.x * 2);
+    for (let n = 0; way[at] > 0; n++) {
+        if (n % 5 === 0) trail.push([cell(at).x, cell(at).y]);
+        at = [1, -1, NW, -NW].map((d) => at + d).filter((c) => way[c] >= 0).reduce((a, b) => (way[b] < way[a] || (way[b] === way[a] && n % 2) ? b : a), at);
+    }
+    trail.push([start.x, start.y]);
+    // Ease the corners.
+    for (let pass = 0; pass < 3; pass++) for (let i = 1; i < trail.length - 1; i++) {
+        const m: Pt = [(trail[i - 1][0] + trail[i][0] * 2 + trail[i + 1][0]) / 4, (trail[i - 1][1] + trail[i][1] * 2 + trail[i + 1][1]) / 4];
+        if (!blocked(m[0], m[1], grid)) trail[i] = m;
+    }
+
+    const lines = [...TOWN.paths.map((p) => p.map(([x, y]): Pt => [x + town.x, y + town.y])), trail];
+    const pathAt = new Float32Array(GW * GH).fill(9);
+    for (const l of lines) for (let k = 1; k < l.length; k++) {
+        const [a, b] = [l[k - 1], l[k]];
+        const wide = l === trail ? 0.42 : 0.62;
+        for (let j = Math.max(0, Math.floor((Math.min(a[1], b[1]) - 3) * Q)); j < Math.min(GH, (Math.max(a[1], b[1]) + 3) * Q); j++)
+            for (let i = Math.max(0, Math.floor((Math.min(a[0], b[0]) - 3) * Q)); i < Math.min(GW, (Math.max(a[0], b[0]) + 3) * Q); i++)
+                pathAt[j * GW + i] = Math.min(pathAt[j * GW + i], toSegment(i / Q, j / Q, a, b) - wide);
+    }
+    const sq = here(TOWN.square);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+        const k = j * GW + i, x = i / Q, y = j / Q;
+        pathAt[k] = Math.min(pathAt[k], Math.hypot(x - sq.x, (y - sq.y) * 1.25) - 2.3);
+        if (pathAt[k] < 3) pathAt[k] += (noise2D(x * 1.7, y * 1.7, seed + 4) - 0.5) * 0.55;
+    }
+    const path = reader(pathAt);
+
+    // Woods, bushes and rocks, clear of paths and doors.
+    const rng = createRng(seed + 77);
+    const things: Thing[] = [];
+    const buckets = new Map<number, Thing[]>();
+    const key = (x: number, y: number) => (y >> 1) * 1000 + (x >> 1);
+    const keep = [...houses.map((b): [Spot, number] => [b, b.w / 2 + 0.7]), ...houses.map((b): [Spot, number] => [{ x: b.x, y: b.y - 1.6 }, b.w / 2 + 0.5]), ...posts.map(([p]): [Spot, number] => [p, 1.5]), [start, 1.6] as [Spot, number], [{ x: start.x, y: start.y + 2 }, 1.4] as [Spot, number], [lighthouse, 2.6] as [Spot, number], [{ x: lighthouse.x, y: lighthouse.y + 2 }, 2] as [Spot, number], [gate, 2.4] as [Spot, number]];
+    const inTown = (x: number, y: number) => x > town.x - 1 && x < town.x + 21 && y > town.y && y < town.y + TOWN.h;
+    const place = (kind: ThingKind, x: number, y: number, r: number) => {
+        const hy = hill(x, y);
+        if (h(x, y) < 0.07 || h(x, y + 0.7) < 0.05 || (hy > -0.3 && hy < 0.6) || cliff(x, y) || cliff(x, y + 0.4) || path(x, y) < r * 0.7) return;
+        if (x > garden.x0 - r && x < garden.x1 + r && y > garden.y0 - 0.6 && y < garden.y1 + r * 2.6) return;
+        if (keep.some(([p, q]) => Math.hypot(x - p.x, y - p.y) < q + r * 0.5)) return;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++)
+            for (const t of buckets.get(key(x + i * 2, y + j * 2)) ?? [])
+                if (Math.hypot(x - t.x, (y - t.y) * 1.25) < (r + (t.kind === "tree" ? 0.95 : 0.5)) * 0.8) return;
+        const t = { kind, x, y, v: rng.int(0, 23) };
+        things.push(t);
+        const k = key(x, y);
+        buckets.set(k, [...(buckets.get(k) ?? []), t]);
+    };
+    for (let i = 0; i < 15000; i++) {
+        const x = rng.range(2, W - 2), y = rng.range(2, H - 2);
+        const wood = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 21);
+        if (i < 11000) { if (wood > (inTown(x, y) ? 0.47 : 0.53)) place("tree", x, y, 0.95); }
+        else if (i < 11900) place("bush", x, y, 0.5);
+        else if (i < 12100) place("rock", x, y, 0.5);
+    }
+
+    // Trunks and rocks block the way; bushes are for cutting.
+    for (const t of things) {
+        if (t.kind === "bush") continue;
+        const r = t.kind === "tree" ? 0.32 : 0.45;
+        for (let j = Math.ceil((t.y - r) * Q); j <= (t.y + r) * Q; j++) for (let i = Math.ceil((t.x - r) * Q); i <= (t.x + r) * Q; i++)
+            if (Math.hypot(i / Q - t.x, (j / Q - t.y) * 1.3) < r) bits[j * GW + i] = 1;
+    }
+
+    // Chests and slimes only go where you can walk.
+    const reach = walk(start, grid);
+    const open: Spot[] = [];
+    for (let i = 0; i < reach.length; i++) if (reach[i] > 34) {
+        const p = cell(i);
+        if (h(p.x, p.y) > 0.03 && !(p.x > town.x + 2 && p.x < town.x + 20 && p.y > town.y + 3 && p.y < town.y + 16)) open.push(p);
+    }
+    const spread = (n: number, gap: number, taken: Spot[], ok: (p: Spot) => boolean) => {
+        const out: Spot[] = [];
+        for (let g = gap; out.length < n && g > 1; g *= 0.8)
+            for (const p of rng.shuffle([...open])) {
+                if (out.length >= n) break;
+                if (ok(p) && [...taken, ...out].every((o) => Math.hypot(o.x - p.x, o.y - p.y) > g)) out.push(p);
+            }
+        return out;
+    };
+    const chests = spread(4, 22, [lighthouse, start], (p) => path(p.x, p.y) > 2.5);
+    const door = Math.round(lighthouse.y * 2 + 1) * NW + Math.round(lighthouse.x * 2);
+    if (reach[door] < 90 || chests.length < 4 || open.length < 2500) return null;
+    const near = here({ x: 25, y: 8 });
+    const slimes = [near, here({ x: 23.6, y: 9.1 })].filter((p) => !blocked(p.x, p.y, grid)).concat(spread(15, 9, [near, ...chests], () => true)).map((p, i) => ({ ...p, big: i > 3 && i % 4 === 0 }));
+
+    const tufts: Land["tufts"] = [], waves: Land["waves"] = [];
+    for (let i = 0; i < 7000; i++) {
+        const x = rng.range(1, W - 1), y = rng.range(1, H - 1), q = h(x, y), v = rng.int(0, 9);
+        if (q > 0.06 && path(x, y) > 0.25 && !cliff(x, y) && Math.abs(hill(x, y)) > 0.2 && !grid(x, y)) tufts.push({ x, y, v });
+        else if (q < -0.035 && q > -0.3 && i % 5 === 0 && !onPier(x, y) && h(x - 0.6, y) < -0.03 && h(x + 0.6, y) < -0.03) waves.push({ x, y, v });
+    }
+    things.sort((a, b) => a.y - b.y);
+    return { seed, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes };
+}

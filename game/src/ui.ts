@@ -1,0 +1,107 @@
+import { type Color, drawSprite, vec2 } from "@ujjwalvivek/tinyts/core";
+import { canvas, INK, RED } from "./art/ink";
+import { Hand } from "./art/letters";
+import { compass, paper, type Props } from "./art/props";
+import { put, type Sheet } from "./art/sheet";
+import type { Chart } from "./world/explore";
+import { miniature } from "./world/ground";
+import { H, TILE, W, type Land } from "./world/land";
+
+export const VIEW = { w: 960, h: 540 };
+
+export function makeUi(s: Sheet) {
+    return {
+        text: new Hand(14, 1.9),
+        bold: new Hand(14, 2.7),
+        title: new Hand(46, 5.2),
+        small: new Hand(10.5, 1.6),
+        speech: paper(s, 640, 112),
+        hearts: [4, 5, 6].map((n) => paper(s, 22 + n * 30, 44)),
+        oil: paper(s, 96, 44),
+        note: paper(s, 250, 40),
+        key: paper(s, 36, 34),
+        compass: compass(s),
+    };
+}
+export type Ui = ReturnType<typeof makeUi>;
+
+/** A page of talk that writes itself out. */
+export class Speech {
+    private page = 0;
+    private count = 0;
+    private lines: string[] = [];
+    constructor(private ui: Ui, private name: string, private pages: string[], private done?: () => void) { this.open(); }
+
+    private open() {
+        this.lines = this.ui.text.wrap(this.pages[this.page], 580);
+        this.count = 0;
+    }
+    private get total() { return this.lines.reduce((n, l) => n + l.length, 0); }
+
+    /** Returns true each time a letter should click. */
+    update(dt: number): boolean {
+        const was = Math.floor(this.count / 3);
+        if (this.count < this.total) this.count += dt * 48;
+        return this.count < this.total && Math.floor(this.count / 3) > was;
+    }
+    /** Finish the page, or turn it. Returns false when the talk is over. */
+    next(): boolean {
+        if (this.count < this.total) { this.count = this.total; return true; }
+        if (++this.page < this.pages.length) { this.open(); return true; }
+        this.done?.();
+        return false;
+    }
+    draw(props: Props, clock: number) {
+        const x = 160, y = 412;
+        put(this.ui.speech, x, y);
+        if (this.name) this.ui.bold.draw(this.name, x + 26, y + 18, RED);
+        let left = Math.floor(this.count);
+        const top = this.name ? y + 45 : y + 30;
+        this.lines.forEach((l, i) => {
+            if (left > 0) this.ui.text.draw(l, x + 26, top + i * 26, INK, "left", left);
+            left -= l.length;
+        });
+        if (this.count >= this.total) put(props.more, x + 604, y + 88 + Math.sin(clock * 5) * 2);
+    }
+}
+
+const STEP = 6; // pixels of world per pixel of the map screen
+
+/** The chart held at arm's length. */
+export class MapScreen {
+    private c = canvas(Math.floor((W * TILE) / STEP), Math.floor((H * TILE) / STEP), undefined, 1);
+    private seen: number;
+    constructor(private land: Land, private chart: Chart) {
+        const im = miniature(land, STEP);
+        const g = this.c.getContext("2d")!;
+        chart.mask(im, STEP);
+        g.putImageData(im, 0, 0);
+        // Trees as dots, so woods read at this size.
+        const k = TILE / STEP;
+        for (const t of land.things) if (t.kind === "tree" && chart.knows(t)) {
+            g.fillStyle = INK;
+            g.beginPath(); g.arc(t.x * k, t.y * k - 2, 3, 0, 7); g.fill();
+            g.fillStyle = t.v === 7 ? "#d3893f" : "#7da35a";
+            g.beginPath(); g.arc(t.x * k, t.y * k - 2, 2.1, 0, 7); g.fill();
+        }
+        this.seen = chart.seen((x, y) => land.height(x, y) > 0);
+    }
+    draw(ui: Ui, props: Props, hero: { x: number; y: number }, chests: boolean[], clock: number) {
+        const h = 486, w = (h * W) / H, x0 = 480 - w / 2 + 60, y0 = 30, k = h / H;
+        drawSprite(this.c, vec2(x0, y0), vec2(w, h));
+        const at = (p: { x: number; y: number }) => [x0 + p.x * k, y0 + p.y * k] as const;
+        const { land } = this;
+        const label = (s: string, p: { x: number; y: number }, dy: number, color: string | Color = INK) => { const [x, y] = at(p); ui.small.draw(s, x, y + dy, color, "center"); };
+        label("Harbour town", { x: land.town.x + 13, y: land.town.y + 13 }, 12);
+        if (this.chart.knows(land.lighthouse)) { const [x, y] = at(land.lighthouse); put(props.lighthouses[0], x, y + 2, { scale: 0.24 }); label("Lighthouse", land.lighthouse, 8); }
+        land.chests.forEach((c, i) => { if (this.chart.knows(c)) { const [x, y] = at(c); put(props.chests[chests[i] ? 1 : 0], x, y + 4, { scale: 0.42 }); } });
+        const [hx, hy] = at(hero);
+        put(props.mark, hx, hy - 3 - Math.abs(Math.sin(clock * 4)) * 5);
+        put(ui.compass, 96, 400);
+        ui.bold.draw("Meadow", 34, 40, RED);
+        ui.text.draw("island", 34, 66, INK);
+        ui.text.draw(`${Math.round(this.seen * 100)}% charted`, 34, 106, INK);
+        ui.small.draw(`Sea no. ${land.seed}`, 34, 134, INK);
+        ui.small.draw("M to fold", 34, 500, INK);
+    }
+}
