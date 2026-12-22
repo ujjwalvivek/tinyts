@@ -7,7 +7,7 @@
 
 A small 2D game engine for the browser, written in TypeScript. It draws with WebGPU, WebGL2 or Canvas2D, whichever the browser has, and it has no runtime dependencies.
 
-[![Who Put the Lights Out?, an island adventure made with TinyTS](media/game/play.webp)](https://tinyts.ujjwalvivek.com/game/)
+<a href="https://tinyts.ujjwalvivek.com/game/"><img src="media/game/play.webp" alt="Who Put the Lights Out?, an island adventure made with TinyTS" width="100%"></a>
 
 [Play Who Put the Lights Out?](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
 
