@@ -52,6 +52,96 @@
 const W = 640, H = 360;
 const FLOOR_Y = H - 60;
 
+// ─── Fighter art ─────────────────────────────────────────────────────────
+// Each fighter is one sprite sheet drawn in code: 9 poses on a 24×24 grid,
+// doubled to 48×48. Change the palette to make a new fighter.
+const POSES = ["idle0", "idle1", "walk0", "walk1", "punch", "kick", "hit", "jump", "ko"];
+function makeFighter(pal) {
+  const F = 24, S = 2;
+  const sheet = document.createElement("canvas");
+  sheet.width = F * S * POSES.length;
+  sheet.height = F * S;
+  const ctx = sheet.getContext("2d");
+  POSES.forEach((pose, i) => {
+    const r = (x, y, w, h, c) => { ctx.fillStyle = pal[c] || c; ctx.fillRect((i * F + x) * S, y * S, w * S, h * S); };
+    if (pose === "ko") {
+      // Lying on the floor.
+      r(1, 19, 4, 4, "skin"); r(1, 18, 4, 1, "hair"); r(0, 19, 1, 3, "hair"); r(1, 19, 1, 4, "band");
+      r(5, 19, 8, 4, "gi"); r(5, 22, 8, 1, "shade"); r(11, 19, 1, 4, "belt");
+      r(13, 19, 7, 3, "shade"); r(20, 19, 3, 3, "skin");
+      return;
+    }
+    const lean = { punch: 1, kick: -1, hit: -2 }[pose] || 0;
+    const bob = pose === "idle1" ? 1 : pose === "jump" ? -1 : 0;
+    const top = (y) => y + bob;
+    // Legs and feet.
+    if (pose === "jump") {
+      r(5, top(13), 3, 5, "shade"); r(9, top(13), 3, 5, "gi");
+      r(4, top(18), 4, 2, "skin"); r(10, top(18), 4, 2, "skin");
+    } else if (pose === "kick") {
+      r(6, 13, 3, 9, "shade"); r(5, 22, 4, 2, "skin");
+      r(10, 12, 10, 3, "gi"); r(20, 11, 3, 4, "skin");
+    } else {
+      const spread = { walk0: [4, 10], walk1: [6, 8], punch: [3, 10] }[pose] || [5, 9];
+      r(spread[0], 13, 3, 9, "shade"); r(spread[1], 13, 3, 9, "gi");
+      r(spread[0] - 1, 22, 4, 2, "skin"); r(spread[1] + 1, 22, 4, 2, "skin");
+    }
+    // Body.
+    const bx = 5 + lean;
+    r(bx, top(7), 7, 6, "gi"); r(bx, top(7), 2, 6, "shade"); r(bx + 3, top(7), 1, 2, "skin");
+    r(bx, top(12), 7, 1, "belt");
+    r(bx + 2, top(6), 3, 1, "skinShade");
+    // Head, hair and headband with its tail flying behind.
+    const hx = bx + 1;
+    r(hx, top(2), 5, 4, "skin"); r(hx, top(0), 5, 2, "hair"); r(hx - 1, top(1), 1, 3, "hair");
+    r(hx, top(2), 5, 1, "band"); r(hx - 3, top(pose === "idle1" ? 3 : 2), 2, 1, "band");
+    r(hx + 3, top(3), 1, 1, pose === "hit" ? "skinShade" : "eye");
+    // Arms.
+    if (pose === "punch") {
+      r(bx + 6, top(8), 8, 2, "gi"); r(bx + 14, top(7), 3, 3, "skin");
+      r(bx + 4, top(9), 2, 2, "skinShade");
+    } else if (pose === "hit") {
+      r(bx - 1, top(8), 2, 4, "shade"); r(bx + 6, top(9), 2, 3, "gi"); r(bx + 6, top(12), 2, 1, "skin");
+    } else if (pose === "jump") {
+      r(bx + 6, top(4), 2, 4, "gi"); r(bx + 6, top(2), 2, 2, "skin");
+      r(bx - 1, top(5), 2, 3, "shade"); r(bx - 1, top(3), 2, 2, "skinShade");
+    } else {
+      // Guard: fists up by the face.
+      r(bx + 6, top(8), 2, 3, "gi"); r(bx + 7, top(5), 3, 3, "skin");
+      r(bx + 4, top(8), 2, 2, "shade"); r(bx + 5, top(6), 2, 2, "skinShade");
+    }
+  });
+  // Dark outline around each pose, like the Character Maker does.
+  const w = sheet.width, h = sheet.height;
+  const img = ctx.getImageData(0, 0, w, h);
+  const a = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : img.data[(y * w + x) * 4 + 3]);
+  const out = ctx.createImageData(w, h);
+  out.data.set(img.data);
+  const cell = F * S;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (a(x, y)) continue;
+      const near = [[S, 0], [-S, 0], [0, S], [0, -S]].some(([dx, dy]) => ((x + dx) / cell | 0) === (x / cell | 0) && a(x + dx, y + dy));
+      if (near) out.data.set([17, 17, 27, 255], (y * w + x) * 4);
+    }
+  ctx.putImageData(out, 0, 0);
+  return sheet;
+}
+const SKIN = { skin: "#f2bf94", skinShade: "#c98d62", eye: "#11111b", belt: "#1e1e2e" };
+const BLUE = makeFighter({ ...SKIN, gi: "#89b4fa", shade: "#5b7fc9", hair: "#2a1d14", band: "#f38ba8" });
+const RED = makeFighter({ ...SKIN, skin: "#c68a5e", skinShade: "#9a6440", gi: "#f38ba8", shade: "#c0566f", hair: "#e6e6f0", band: "#f9e2af" });
+
+function poseOf(char, t) {
+  if (char.state === "dead") return "ko";
+  if (char.state === "hitstun") return "hit";
+  if (char.state === "punch" || char.state === "kick") return char.state;
+  if (!char.grounded) return "jump";
+  if (char.vel.x !== 0) return Math.floor(t * 8) % 2 ? "walk1" : "walk0";
+  return Math.floor(t * 2) % 2 ? "idle1" : "idle0";
+}
+
+let clock = 0;
+
 // Setup input
 bindAction("left", ["KeyA", "ArrowLeft"]);
 bindAction("right", ["KeyD", "ArrowRight"]);
@@ -232,6 +322,7 @@ const engine = engineStart({
 
   update(dt) {
     updateParticles(dt);
+    clock += dt;
 
     if (matchState !== "fight") {
       if (mousePressed(0) || keyPressed("Space")) {
@@ -318,18 +409,30 @@ const engine = engineStart({
   },
 
   render() {
-    clear("#11111b");
+    clear("#1e1a2e");
 
-    // Grid details
-    for (let x = 0; x < W; x += 40) {
-      drawLine(vec2(x, 0), vec2(x, H), "rgba(49, 50, 68, 0.08)");
+    // Dojo wall: dark wood posts with lit paper screens between them.
+    for (let x = 0; x < W; x += 128) {
+      drawRect(vec2(x + 12, 40), vec2(104, FLOOR_Y - 70), "#3a2f45");
+      for (let gx = 0; gx < 4; gx++)
+        for (let gy = 0; gy < 5; gy++)
+          drawRect(vec2(x + 16 + gx * 25, 44 + gy * ((FLOOR_Y - 78) / 5)), vec2(22, (FLOOR_Y - 78) / 5 - 4), "#4a3f5c");
+      drawRect(vec2(x, 30), vec2(12, FLOOR_Y - 30), "#2a2033");
     }
+    drawRect(vec2(0, 30), vec2(W, 10), "#2a2033");
+    drawRect(vec2(0, FLOOR_Y - 30), vec2(W, 30), "#2a2033");
 
-    // Arena Floor
-    drawRect(vec2(0, FLOOR_Y), vec2(W, H - FLOOR_Y), "#181825");
-    drawLine(vec2(0, FLOOR_Y), vec2(W, FLOOR_Y), "#313244", 2);
+    // Wooden floor boards.
+    drawRect(vec2(0, FLOOR_Y), vec2(W, H - FLOOR_Y), "#7f5539");
+    for (let row = 0; row < 4; row++) {
+      const y = FLOOR_Y + row * 15;
+      drawRect(vec2(0, y), vec2(W, 2), "#9c6644");
+      for (let x = (row % 2) * 40; x < W; x += 80) drawRect(vec2(x, y + 2), vec2(2, 13), "#5e3d28");
+    }
+    drawRect(vec2(0, FLOOR_Y + 60), vec2(W, H - FLOOR_Y - 60), "#4a3020");
 
     // Draw Controls/Instructions inside the floor rect
+    drawRect(vec2(0, FLOOR_Y + 22), vec2(W, 16), "rgba(17, 17, 27, 0.7)");
     drawText("CONTROLS: [A]/[D] or [L/R ARROW] MOVE  |  [W] or [UP] JUMP  |  [J] PUNCH  |  [K] KICK  |  [STAND STILL] TO BLOCK", vec2(W / 2, FLOOR_Y + 30), {
       font: "bold 5.25px 'TinyTS'",
       color: "#a6adc8",
@@ -337,38 +440,22 @@ const engine = engineStart({
       baseline: "middle"
     });
 
-    // Attacker Hitboxes drawing on active frames for debug view
-    function drawFighter(char, bodyColor, detailColor) {
-      const isDead = char.state === "dead";
-      
-      // If dead, draw lying down
-      if (isDead) {
-        drawRect(vec2(char.pos.x, FLOOR_Y - 14), vec2(char.size.y, 12), "#585b70");
-        return;
-      }
-
-      // Body Rect
-      const stateColor = char.state === "hitstun" ? "#f38ba8" : bodyColor;
-      drawRect(char.pos, char.size, stateColor);
-      drawRectOutline(char.pos, char.size, "#11111b", 1.5);
-
-      // Face visors
-      const headY = char.pos.y + 4;
-      const headX = char.flipX ? char.pos.x + 2 : char.pos.x + char.size.x - 7;
-      drawRect(vec2(headX, headY), vec2(5, 4), detailColor);
-
-      // Render attack limbs
-      if (char.state === "punch" && char.attackActive) {
-        const lx = char.flipX ? char.pos.x - 14 : char.pos.x + char.size.x;
-        drawRect(vec2(lx, char.pos.y + 12), vec2(14, 5), detailColor);
-      } else if (char.state === "kick" && char.attackActive) {
-        const lx = char.flipX ? char.pos.x - 22 : char.pos.x + char.size.x;
-        drawRect(vec2(lx, char.pos.y + 26), vec2(22, 7), detailColor);
-      }
+    // Fighters: pick the pose from the state, then draw that cell of the sheet.
+    // The body sits at column 8 of the 24-wide pose, so the sprite lines up
+    // with the 20×45 hitbox when facing either way.
+    function drawFighter(char, sheet) {
+      const cell = POSES.indexOf(poseOf(char, clock));
+      const x = char.flipX ? char.pos.x + 10 - 32 : char.pos.x + 10 - 16;
+      // Shadow under the fighter, smaller when in the air.
+      const air = Math.min(1, (FLOOR_Y - char.pos.y - char.size.y) / 80);
+      drawRect(vec2(char.pos.x + 10 - 14 * (1 - air * 0.5), FLOOR_Y - 2), vec2(28 * (1 - air * 0.5), 4), "rgba(0, 0, 0, 0.35)");
+      drawSprite(sheet, vec2(x, char.pos.y + 45 - 48), vec2(48, 48), {
+        sourceX: cell * 48, sourceY: 0, sourceWidth: 48, sourceHeight: 48, flipX: char.flipX,
+      });
     }
 
-    drawFighter(p1, "#89b4fa", "#fff");  // Player 1 - Blue
-    drawFighter(p2, "#f38ba8", "#fff");  // Player 2 - Red
+    drawFighter(p1, BLUE);
+    drawFighter(p2, RED);
 
     // Sparks particles
     renderParticles();
@@ -393,7 +480,7 @@ const engine = engineStart({
     drawText("VS", vec2(W / 2, hudY + 10), { font: "bold 9.8px 'TinyTS'", color: "#f9e2af", align: "center", baseline: "middle" });
 
     // Floating notifications
-    if (messageTimer > 0) {
+    if (messageTimer > 0 && matchState === "fight") {
       drawText(fightMessage, vec2(W / 2, H / 2 - 30), { font: "bold 10.5px 'TinyTS'", color: "#a6e3a1", align: "center" });
     }
 
