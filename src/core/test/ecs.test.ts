@@ -187,3 +187,67 @@ test('ECS Registry Serialization & Deserialization', () => {
   assert.ok(reg2.hasComponent(e2, Velocity));
   assert.equal(reg2.getComponent(e2, Velocity).x, 5);
 });
+
+test('ECS ids are never reused, so a stale id finds nothing', () => {
+  const reg = new Registry();
+  const enemy = reg.createEntity();
+  reg.addComponent(enemy, Position, new Position(1, 1));
+  const target = enemy; // a bullet keeps this id
+  reg.destroyEntity(enemy);
+  assert.equal(reg.isAlive(target), false);
+
+  const next = reg.createEntity();
+  reg.addComponent(next, Position, new Position(5, 5));
+  assert.notEqual(next, target);
+  assert.equal(reg.isAlive(next), true);
+  assert.equal(reg.getComponent(target, Position), undefined);
+  assert.equal(reg.hasComponent(target, Position), false);
+});
+
+test('ECS obtain() never hands back old values to a class without init/reset', () => {
+  const reg = new Registry();
+  const e = reg.createEntity();
+  reg.addComponent(e, Position, reg.obtain(Position, 1, 2));
+  reg.destroyEntity(e);
+  const p = reg.obtain(Position, 7, 8);
+  assert.equal(p.x, 7);
+  assert.equal(p.y, 8);
+});
+
+test('ECS obtain() reuses components that have init()', () => {
+  class Health {
+    constructor(hp) { this.init(hp); }
+    init(hp) { this.hp = hp; }
+  }
+  const reg = new Registry();
+  const e = reg.createEntity();
+  const h = reg.addComponent(e, Health, reg.obtain(Health, 10));
+  reg.removeComponent(e, Health);
+  const again = reg.obtain(Health, 3);
+  assert.equal(again, h);
+  assert.equal(again.hp, 3);
+});
+
+test('ECS view() checks every component whatever the argument order', () => {
+  const reg = new Registry();
+  const a = reg.createEntity();
+  reg.addComponent(a, Position, new Position(0, 0));
+  const b = reg.createEntity();
+  reg.addComponent(b, Position, new Position(0, 0));
+  reg.addComponent(b, Velocity, new Velocity(1, 1));
+  assert.deepEqual(reg.view(Velocity, Position), [b]);
+  assert.deepEqual(reg.view(Position, Velocity), [b]);
+});
+
+test('ECS view() returns the same array until something changes', () => {
+  const reg = new Registry();
+  const e = reg.createEntity();
+  reg.addComponent(e, Position, new Position(0, 0));
+  const first = reg.view(Position);
+  assert.equal(reg.view(Position), first);
+  const q = { with: [Position], without: [Velocity] };
+  const viaConfig = reg.view(q);
+  assert.equal(reg.view(q), viaConfig);
+  reg.addComponent(reg.createEntity(), Position, new Position(1, 1));
+  assert.equal(reg.view(Position).length, 2);
+});
