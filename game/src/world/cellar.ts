@@ -1,6 +1,6 @@
 import { clamp } from "@ujjwalvivek/tinyts/core";
 import { hatch, INK, pen, steady, wobble, type Ctx } from "../art/ink";
-import { DH, DW, FLOOR, ICE as FROZEN, WALL, WATER, type Dungeon } from "./dungeon";
+import { DH, DW, FLOAT, FLOOR, ICE as FROZEN, TIDE, WALL, WATER, type Dungeon } from "./dungeon";
 import { cloud, col, fibre, hash, ICE, INKED, mix, Painting, PAPER, SEA, shakeX, shakeY, SIDE, STONE } from "./ground";
 import { TILE } from "./land";
 
@@ -10,12 +10,23 @@ import { TILE } from "./land";
 /** How far a wall's face hangs over the floor, in tiles. */
 const FACE = 1.25;
 /** Two paints for the floor and one for the walls, for each dungeon. */
-const FLAGS = [[[216, 203, 178], [198, 184, 164], STONE], [[238, 214, 166], [226, 196, 146], [204, 146, 104]], [[206, 216, 222], [186, 200, 212], [140, 152, 180]]];
+const FLAGS = [[[216, 203, 178], [198, 184, 164], STONE], [[238, 214, 166], [226, 196, 146], [204, 146, 104]], [[206, 216, 222], [186, 200, 212], [140, 152, 180]], [[196, 204, 190], [174, 188, 180], [122, 124, 144]]];
+const MUD = [164, 154, 134], SLIME = [146, 176, 138];
 
 export class CellarFloor extends Painting {
     private paints: number[][];
     private icy: boolean;
-    constructor(private d: Dungeon, isle: number) { super(DW, DH); this.paints = FLAGS[isle]; this.icy = isle === 2; }
+    /** With flooded set, it's the same floor with the water up, and only the squares where that shows. */
+    constructor(private d: Pick<Dungeon, "tiles" | "tile">, private isle: number, private flooded = false) {
+        super(DW, DH);
+        this.paints = FLAGS[isle]; this.icy = isle > 1;
+        if (flooded) this.d = { tiles: d.tiles.map((t) => (t === TIDE ? WATER : t)), tile: (x, y) => { const t = d.tile(x, y); return t === TIDE ? WATER : t; } };
+        for (let i = 0; i < DW * DH; i++) if (d.tiles[i] === TIDE) this.tidal.push([i % DW, (i / DW) | 0]);
+    }
+    private tidal: [number, number][] = [];
+    protected skip(x0: number, y0: number) {
+        return this.flooded && !this.tidal.some(([x, y]) => (x + 2) * TILE > x0 && (x - 1) * TILE < x0 + SIDE && (y + 2) * TILE > y0 && (y - 1) * TILE < y0 + SIDE);
+    }
 
     /** How much of a kind of tile is around a point, less a half: above 0 is inside. Kind 0 is anything you can stand in. */
     private field(x: number, y: number, kind: number) {
@@ -25,7 +36,8 @@ export class CellarFloor extends Painting {
         const at = (a: number, b: number) => {
             if (a < 0 || b < 0 || a >= DW || b >= DH) return 0;
             const t = tiles[b * DW + a];
-            return (kind ? t === kind : t !== WALL) ? 1 : 0;
+            // Under a raft it's only water.
+            return (kind ? t === kind || (kind === WATER && t === FLOAT) : t !== WALL) ? 1 : 0;
         };
         return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v - 0.5;
     }
@@ -52,7 +64,11 @@ export class CellarFloor extends Painting {
                 mix(INKED, 0.06);
             } else mix(this.paints[wash > 0.5 ? 0 : 1], 0.55 + wash * 0.45);
             const f = this.icy ? slick(x, y) : -1;
-            if (f > 0) { mix(ICE, 0.62 + (wash - 0.5) * 0.5); if (((px - py) & 127) < 5 + (cloud(px, py) * 22) && cloud(px + 40, py + 90) > 0.52) mix(PAPER, 0.75); }
+            const m = this.isle === 3 ? this.field(x, y, TIDE) : -1;
+            if (m > 0) { mix(MUD, 0.6 + (wash - 0.5) * 0.5); if (((px * 0.4 + py * 2) & 63) < 6 && cloud(px + 40, py + 90) > 0.48) mix(SEA, 0.4); }
+            if (m > -0.5 && m < 0.3) ink = Math.max(ink, edge((a, b) => this.field(a, b, TIDE), m, 2) * 0.6);
+            // Down here it isn't ice, it's algae. Your feet won't care.
+            if (f > 0) { mix(this.isle === 3 ? SLIME : ICE, 0.62 + (wash - 0.5) * 0.5); if (((px - py) & 127) < 5 + (cloud(px, py) * 22) && cloud(px + 40, py + 90) > 0.52) mix(PAPER, 0.75); }
             if (f > -0.5) ink = Math.max(ink, edge(slick, f, 2.2) * 0.85);
             ink = Math.max(ink, edge(wet, w, 2.8));
             // Shade under the wall's face.

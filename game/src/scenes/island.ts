@@ -1,4 +1,5 @@
 import { actionPressed, clamp, drawLine, drawSprite, music, playSound, rand, renderParticles, sfx, vec2 } from "@ujjwalvivek/tinyts/core";
+import type { Foe } from "../actors/slimes";
 import type { Catch } from "../actors/hook";
 import { STEP } from "../actors/hero";
 import type { Facing } from "../art/people";
@@ -93,7 +94,7 @@ export abstract class Island extends Stage {
         offer(this.town(TOWN.sign), 1.4, 1.6, () => this.say("", words.sign([way(ly, "south", "north"), way(lx, "east", "west")].filter(Boolean).join(" and ") || "nearby")));
         offer(this.town(TOWN.well), 1.6, 2.8, () => this.rest());
         offer({ x: this.town(TOWN.gate).x, y: this.town(TOWN.gate).y + 0.3 }, 1.6, 3.2, () => (this.stage >= 2 ? this.leave() : this.say("", this.words.GATE_SHUT)));
-        offer({ x: land.lighthouse.x, y: land.lighthouse.y + 0.4 }, 1.6, 2.2, () => (this.stage === 3 ? this.say("", this.words.LIGHT_IT, () => this.beacon()) : this.say("", this.stage === 4 ? words.LIT : this.words.LIGHTHOUSE)));
+        offer({ x: land.lighthouse.x, y: land.lighthouse.y + 0.4 }, 1.6, 2.2, () => (this.stage === 3 ? this.kindleLast() : this.stage === 4 ? this.climb() : this.say("", this.words.LIGHTHOUSE)));
     }
 
     /** What stands in the middle of the square, and what it does for you. */
@@ -122,8 +123,11 @@ export abstract class Island extends Stage {
         for (const l of this.land.plan.lamps.map((p) => this.town(p))) this.burst(l.x, l.y - 1.7, 18, [LAMP, "rgba(232,116,58,0)"], 90);
     }
 
+    /** Up to the lamp again, once it's been dealt with. */
+    protected climb() { this.say("", words.LIT); }
+    protected kindleLast() { this.say("", this.words.LIGHT_IT, () => this.beacon()); }
     /** The end of this island. */
-    private beacon() {
+    protected beacon() {
         this.stage = 4;
         this.beamAt = this.clock;
         this.cheer();
@@ -161,7 +165,7 @@ export abstract class Island extends Stage {
     }
     /** Out here the hook holds on to trees, as long as you could have walked there. */
     private find(x: number, y: number): Catch | null {
-        const got = this.grab(x, y);
+        const got = this.snag(x, y) ?? this.grab(x, y);
         if (got) return got;
         for (const t of this.around()) if (Math.hypot(t.x - x, t.y - y) < 0.55) {
             if (t.kind === "tree") return { kind: "post", x: t.x, y: t.y };
@@ -169,6 +173,13 @@ export abstract class Island extends Stage {
         }
         return this.solid(x, y) ? { kind: "stop" } : null;
     }
+
+    /** Anything else the hook can catch on here. */
+    protected snag(_x: number, _y: number): Catch | null { return null; }
+    /** Ground this can't cross. */
+    protected bounds(_s: Foe, x: number, y: number) { return this.land.solid(x, y); }
+    /** Standing in water, so no wandering about. */
+    protected submerge(_soft: (x: number, y: number) => number) {}
 
     /** The trees, bushes and rocks near the camera. */
     protected *around(): Generator<Thing> {
@@ -198,8 +209,7 @@ export abstract class Island extends Stage {
         if (h.striking) this.strike();
         this.chart.reveal(h.x, h.y, 10.5);
 
-        const kept = (x: number, y: number) => land.solid(x, y) || this.inTown({ x, y });
-        this.prowl(dt, (s) => (this.inTown(s) ? land.solid : kept), !this.inTown(h));
+        this.prowl(dt, (s) => { const home = this.inTown(s); return (x, y) => this.bounds(s, x, y) || (!home && this.inTown({ x, y })); }, !this.inTown(h));
         this.live(dt);
         this.tidy(dt, h);
     }
@@ -231,6 +241,7 @@ export abstract class Island extends Stage {
         this.flat(soft);
         this.drawTrail();
         for (const s of this.splats) at(s.s, s, { alpha: clamp((9 - s.t) / 3, 0, 1) * 0.8 });
+        this.submerge(soft);
         const pier = this.town({ x: TOWN.pier.x0, y: TOWN.pier.y0 });
         put(props.pier, pier.x * TILE, pier.y * TILE - 2, { alpha: soft(pier.x + 1, pier.y + 0.5) });
 
@@ -252,7 +263,7 @@ export abstract class Island extends Stage {
         TOWN.lamps.forEach((l, i) => stand(this.town(l), props.lamps[lit && clock - this.litAt > i * 0.25 ? 1 : 0]));
         const boat = this.town(TOWN.boat);
         stand({ x: boat.x, y: boat.y + Math.sin(clock * 1.5) * 0.05 }, props.boat, { angle: Math.sin(clock * 1.2) * 0.02, alpha: soft(pier.x + 3, pier.y) });
-        stand(land.lighthouse, props.lighthouses[this.stage === 4 ? 1 : 0]);
+        stand(land.lighthouse, props.lighthouses[this.shining ? 1 : 0]);
         land.chests.forEach((c, i) => stand(c, props.chests[this.chests[i] ? 1 : 0]));
         const plot = TOWN.garden;
         const g = this.town({ x: plot?.x0 ?? 0, y: plot?.y0 ?? 0 }), gw = plot ? plot.x1 - plot.x0 : 0;
@@ -270,7 +281,7 @@ export abstract class Island extends Stage {
         });
         renderParticles();
         this.above();
-        if (this.stage === 4) this.beam();
+        if (this.shining) this.beam();
         this.shade();
         this.prompt();
         cam.end();
@@ -287,6 +298,13 @@ export abstract class Island extends Stage {
         }
     }
 
+    /** The big light's on. */
+    protected get shining() {
+        if (this.stage !== 4 || this.run.end === "dark") return false;
+        // Three short, one long.
+        const t = this.clock % 7;
+        return this.run.end !== "wink" || (t < 2.4 ? t % 0.8 < 0.4 : t > 2.9 && t < 4.6);
+    }
     /** The light goes round, and round again. */
     private beam() {
         const l = this.land.lighthouse, on = clamp((this.clock - this.beamAt) / 1.5, 0, 1), a = this.clock * 0.55;
@@ -298,7 +316,7 @@ export abstract class Island extends Stage {
 }
 
 /** Both beams on one picture, with the lamp in the middle. */
-function twoBeams() {
+export function twoBeams() {
     const c = document.createElement("canvas"), g = c.getContext("2d")!;
     c.width = 900; c.height = 150;
     const fade = g.createRadialGradient(450, 75, 0, 450, 75, 450);

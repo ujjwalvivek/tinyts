@@ -58,6 +58,8 @@ export class Hero {
     maxHp = 4;
     /** Seconds left of being untouchable. */
     safe = 0;
+    /** Under 1 when something's slowing you down, like the sea. */
+    pace = 1;
     private move = "idle";
     private t = 0;
     private push = { x: 0, y: 0, t: 0 };
@@ -144,7 +146,7 @@ export class Hero {
             if (this.dir !== was) this.turned = 0.2;
             // Behind the shield a tap only turns you, so you can aim without stepping out of the light.
             this.turned = Math.max(0, this.turned - dt);
-            const k = ((this.guarding ? (this.turned ? 0 : SPEED * 0.42) : SPEED) * dt) / Math.max(1, len);
+            const k = ((this.guarding ? (this.turned ? 0 : SPEED * 0.42) : SPEED) * this.pace * dt) / Math.max(1, len);
             slide(this, ix * k, iy * k, solid);
         }
         if (this.guarding) { this.move = "throw"; this.t = 0; return; }

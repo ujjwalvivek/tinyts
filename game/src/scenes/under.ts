@@ -3,6 +3,7 @@ import type { Boss } from "../actors/boss";
 import { Crab, Thistle } from "../actors/cellarfoes";
 import { Eye, Scarab, Scorpion } from "../actors/desertfoes";
 import { Frostling, Moth, Snowman } from "../actors/snowfoes";
+import { Barnacle, Flounder } from "../actors/tidefoes";
 import { STEP } from "../actors/hero";
 import type { Catch } from "../actors/hook";
 import { Slime, type Foe } from "../actors/slimes";
@@ -15,10 +16,10 @@ import type { DungeonWords } from "../story/common";
 import { CellarMap, VIEW } from "../ui";
 import { CellarFloor } from "../world/cellar";
 import type { Light } from "../world/dark";
-import { DH, DW, doorLine, ICE, inDoor, makeDungeon, WALL, WATER, type Door, type Dungeon, type FoeKind, type Room, type Side } from "../world/dungeon";
+import { DH, DW, doorLine, FLOAT, ICE, inDoor, makeDungeon, TIDE, WALL, WATER, type Door, type Dungeon, type FoeKind, type Room, type Side } from "../world/dungeon";
 import { Chart } from "../world/explore";
 import { solved, trace, type Beam, type Statue, type Way } from "../world/light";
-import { TILE } from "../world/land";
+import { blocked, TILE } from "../world/land";
 import type { Spot } from "../world/town";
 import { GOLD, ray, Stage, type Travel } from "./stage";
 
@@ -38,6 +39,8 @@ export abstract class Under extends Stage {
     readonly chart = new Chart();
     readonly deep: Deep;
     readonly floor: CellarFloor;
+    /** The same floor with the water up, laid over it as it rises. */
+    private wet?: CellarFloor;
     boss: Boss;
     here: Room;
     crate: Spot | null = null;
@@ -49,6 +52,8 @@ export abstract class Under extends Stage {
     private statues: Statue[] = [];
     private beams: Beam[] = [];
     private shining = 0;
+    /** The water in the Works, 0 out to 1 in, and how far round the wheels have gone. */
+    private water = 1;
     /** How long each torch in here has left. */
     private fires: number[] = [];
     private keepers: Spot | null = null;
@@ -59,7 +64,9 @@ export abstract class Under extends Stage {
         super("under", art, run, travel, DW, DH);
         this.plan = makeDungeon(run.seed, run.isle);
         this.floor = new CellarFloor(this.plan, run.isle);
+        if (this.plan.wheels) this.wet = new CellarFloor(this.plan, run.isle, true);
         const { start, rooms } = this.plan;
+        this.water = this.isle.deep?.low ? 0 : 1;
         this.deep = this.isle.deep ??= { ...start, keys: 0, bosskey: false, boss: false, plate: false, opened: [], got: [], cleared: [], seen: [] };
         const arena = rooms.find((r) => r.role === "boss")!;
         this.boss = this.makeBoss(arena);
@@ -80,12 +87,14 @@ export abstract class Under extends Stage {
     onEnter() { super.onEnter(); this.play(this.tune()); }
 
     protected note() { this.run.place = "cellar"; this.deep.x = this.hero.x; this.deep.y = this.hero.y; }
-    protected arrive() { this.save(); Object.assign(this.deep, this.plan.start); this.run.place = "island"; this.travel(this.run); }
+    protected arrive() { this.save(); Object.assign(this.deep, this.plan.start, { low: false }); this.run.place = "island"; this.travel(this.run); }
     protected wake() {
         const { plan, deep } = this, door = plan.doors.find((d) => d.gate === "boss")!;
         const fought = this.here.role === "boss";
         if (fought && !deep.boss) { this.boss = this.makeBoss(this.here); this.play(this.tune()); }
         this.locked = false;
+        // Back at the stairs, with the water how it was when you first came down them.
+        if (!fought) deep.low = false;
         this.woke = fought ? this.words.door : words.WAKE.stairs;
         // Nobody wants to walk the whole way back for another go at it.
         Object.assign(this.hero, fought ? { x: door.x, y: plan.rooms[door.a].y + 1.2 } : plan.start);
@@ -124,6 +133,8 @@ export abstract class Under extends Stage {
         if (kind === "snowman") return new Snowman(snow.snowman, x, y);
         if (kind === "frostling") return new Frostling(slime, snow.shell, x, y);
         if (kind === "moth") return new Moth(snow.moth, x, y);
+        if (kind === "barnacle") return new Barnacle(this.art.drowned.barnacle, x, y);
+        if (kind === "flounder") return new Flounder(this.art.drowned.flounder, (a, b) => this.flooded(a, b), x, y);
         return new Slime(slime, x, y, kind === "big");
     }
 
@@ -139,8 +150,10 @@ export abstract class Under extends Stage {
     }
     solid(x: number, y: number) {
         const t = this.plan.tile(x, y);
-        return t === WALL || t === WATER || this.block(x, y);
+        return t === WALL || t === WATER || (t === TIDE && !this.deep.low) || (t === FLOAT && !!this.deep.low) || this.block(x, y);
     }
+    /** Water a fish could use. */
+    private flooded(x: number, y: number) { const t = this.plan.tile(x, y); return t === WATER || (t === TIDE && !this.deep.low) || (t === FLOAT && !!this.deep.low); }
     /** With the boss gone its puddles have thawed enough to stand on. */
     protected icy(x: number, y: number) { return this.plan.tile(x, y) === ICE && !(this.here.role === "boss" && this.boss.mood === "gone"); }
     protected gloom() { const r = this.here; return r.dark && !this.deep.lit?.includes(r.id) && !(r.role === "boss" && this.boss.mood === "gone") ? 1 : 0; }
@@ -184,6 +197,7 @@ export abstract class Under extends Stage {
         if (!this.deep.plate && on(this.crate, 0.48)) return true;
         if (r.light) for (const q of [...r.light.lamps, ...r.light.suns, ...r.light.statues]) if (on(q, 0.42)) return true;
         if (r.fires) for (const q of r.fires) if (on(q, 0.34)) return true;
+        if (r.wheels) for (const q of r.wheels) if (on(q, 0.4)) return true;
         if (r.role === "boss" && this.boss.solid(x, y)) return true;
         for (const s in r.doors) { const d = plan.doors[r.doors[s as Side]!]; if (this.shut(d) && inDoor(d, x, y)) return true; }
         return false;
@@ -208,6 +222,14 @@ export abstract class Under extends Stage {
             this.say("", this.words.keeper);
         });
         else if (r.role === "boss" && this.boss.mood === "gone") this.offer({ x: this.boss.x, y: this.boss.y - 1 }, 2, 2, () => this.leave());
+        for (const q of r.wheels ?? []) this.offer({ x: q.x, y: q.y + 0.1 }, 1.65, 1.8, () => {
+            deep.low = !deep.low;
+            playSound(sfx.explosion({ volume: 0.16 }));
+            playSound(sfx.land({ volume: 0.35 }));
+            this.camera.shake(5);
+            this.stepOff(q);
+            this.save();
+        });
         this.statues.forEach((q, i) => this.offer({ x: q.x, y: q.y + 0.3 }, 1.35, 1.7, () => {
             q.lean = (q.lean ^ 1) as 0 | 1;
             (deep.leans ??= {})[r.id] = this.statues.reduce((n, p, k) => n | (p.lean << k), 0);
@@ -231,6 +253,17 @@ export abstract class Under extends Stage {
         }
     }
 
+    /** The floor you had a foot on has gone, so shuffle in beside the wheel. */
+    private stepOff(wheel: Spot) {
+        const h = this.hero, solid = (x: number, y: number) => this.solid(x, y);
+        if (!blocked(h.x, h.y, solid)) return;
+        let best = 99, to: Spot = h;
+        for (let y = -1.6; y <= 1.6; y += 0.2) for (let x = -1.6; x <= 1.6; x += 0.2) {
+            const p = { x: wheel.x + x, y: wheel.y + y }, d = Math.hypot(p.x - h.x, p.y - h.y) + Math.hypot(x, y) * 0.5;
+            if (d < best && !blocked(p.x, p.y, solid)) { best = d; to = p; }
+        }
+        Object.assign(h, { x: to.x, y: to.y });
+    }
     private take(r: Room) {
         const { kind, x, y } = r.prize!;
         this.deep.got.push(r.id);
@@ -367,7 +400,9 @@ export abstract class Under extends Stage {
         if (this.locked !== was) { playSound(sfx.land({ volume: 0.4 })); this.camera.shake(3); }
 
         const inRoom = (x: number, y: number) => solid(x, y) || x < r.x || y < r.y || x > r.x + r.w || y > r.y + r.h;
-        this.prowl(dt, () => inRoom, inside && this.clock > 1);
+        const swims = (x: number, y: number) => (solid(x, y) && !this.flooded(x, y)) || x < r.x || y < r.y || x > r.x + r.w || y > r.y + r.h;
+        this.water += clamp(Number(!this.deep.low) - this.water, -dt * 1.3, dt * 1.3);
+        this.prowl(dt, (s) => (s instanceof Flounder ? swims : inRoom), inside && this.clock > 1);
         if (r.role === "boss") this.boss.update(dt, h, (s) => { this.shots.push(s); playSound(s.light ? sfx.laser({ volume: 0.1 }) : sfx.jump({ volume: 0.12 })); }, (x, y) => this.harm(x, y), (what, x, y) => {
             this.camera.shake(what === "zap" ? 1 : 6);
             playSound(what === "crack" ? sfx.explosion({ volume: 0.3 }) : what === "zap" ? sfx.laser({ volume: 0.14 }) : sfx.land({ volume: 0.4 }));
@@ -430,6 +465,7 @@ export abstract class Under extends Stage {
         const { props, cellar } = this.art, { camera: cam, plan, chart, clock, deep } = this;
         cam.apply();
         this.floor.draw(cam);
+        this.wet?.draw(cam, this.water);
         chart.draw(cam);
         this.grain();
         const soft = (x: number, y: number) => { const v = clamp((chart.at(x, y) - 0.3) / 0.6, 0, 1); return v * v * (3 - 2 * v); };
@@ -444,6 +480,7 @@ export abstract class Under extends Stage {
                 if (plan.tile(x, y) === WATER && plan.tile(x + 0.5, y) === WATER && plan.tile(x - 0.5, y) === WATER) at(props.waves[i % 3], { x: x + Math.sin(clock * 0.6 + i) * 0.2, y }, { alpha: soft(x, y) * Math.max(0, Math.sin(clock * 1.1 + i * 2.1)) * 0.8 });
             }
         }
+        if (plan.wheels) this.drawRafts(soft);
         this.drawTrail();
         for (const s of this.splats) at(s.s, s, { alpha: clamp((9 - s.t) / 3, 0, 1) * 0.8 });
         const e = plan.rooms[0];
@@ -481,6 +518,7 @@ export abstract class Under extends Stage {
             const { torch } = this.art.snow, all = deep.lit?.includes(r.id);
             r.fires.forEach((q, i) => { const t = all ? 9 : r === this.here ? this.fires[i] : 0; stand({ x: q.x, y: q.y + 0.25 }, t > 0 && (t > 3 || Math.floor(clock * 9) % 3) ? torch.on[Math.floor(clock * 7 + i) % 2] : torch.off); });
         }
+        for (const r of plan.rooms) for (const q of r.wheels ?? []) stand({ x: q.x, y: q.y + 0.3 }, this.art.drowned.wheel[Math.floor(this.water * 8.99) % 3]);
         for (const p of plan.posts) stand({ x: p.x, y: p.y + 0.2 }, cellar.post);
         for (const p of plan.boulders) stand({ x: p.x, y: p.y + 0.42 }, this.art.looks[2].rock, { scale: 1.12 });
         for (const p of this.pots) stand({ x: p.x, y: p.y + 0.25 }, cellar.pot);
@@ -511,6 +549,17 @@ export abstract class Under extends Stage {
         this.prompt();
         cam.end();
         this.overlay();
+    }
+
+    /** Water coming up over the floors, and rafts coming up with it. */
+    private drawRafts(soft: (x: number, y: number) => number) {
+        const { drowned } = this.art, { x: cx, y: cy } = this.camera.pos, w = this.water;
+        for (let y = Math.floor((cy - 290) / TILE); y < (cy + 290) / TILE; y++) for (let x = Math.floor((cx - 500) / TILE); x < (cx + 500) / TILE; x++) {
+            const t = this.plan.tile(x, y);
+            if (t !== FLOAT) continue;
+            const v = soft(x + 0.5, y + 0.5), k = Math.abs(x * 3 + y * 5) % 3;
+            put(drowned.raft[k], x * TILE, y * TILE + (1 - w) * 9 + Math.sin(this.clock * 1.6 + x * 0.8) * 1.2 * w, { alpha: v * (0.16 + 0.84 * w) });
+        }
     }
 
     protected panel() {

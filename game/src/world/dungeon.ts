@@ -1,6 +1,6 @@
 import { createRng, type Rng } from "@ujjwalvivek/tinyts/core";
 import { solved, WAYS, type Puzzle, type Way } from "./light";
-import { BARE, BEND, CRATES, DRY, FERRY, flip, IH, IW, LAKES, PRISM, REACH, rows, SLIDE, SLIDE_MORE, TORCHES } from "./rooms";
+import { BARE, BEND, CRATES, DRY, FERRY, flip, IH, IW, LAKES, PRISM, REACH, rows, RAFT, FLATS, SLIDE, SLIDE_MORE, TORCHES, WHEEL, WHEEL_DARK } from "./rooms";
 import type { Spot } from "./town";
 
 // What's under each island. Rooms sit on a 4 by 4 grid with the boss above.
@@ -18,13 +18,15 @@ export const DH = TOP + ROWS * RH;
 export const HOOK_REACH = 8; // tiles
 
 export const WALL = 0, FLOOR = 1, WATER = 2, ICE = 3;
+/** In the Works the water goes up and down: a floor that floods, and rafts that only reach when it has. */
+export const TIDE = 4, FLOAT = 5;
 export type Side = "n" | "e" | "s" | "w";
 export const SIDES: Record<Side, { dx: number; dy: number; back: Side }> = {
     n: { dx: 0, dy: -1, back: "s" }, e: { dx: 1, dy: 0, back: "w" }, s: { dx: 0, dy: 1, back: "n" }, w: { dx: -1, dy: 0, back: "e" },
 };
 export type Gate = "open" | "lock" | "moat" | "bars" | "sun" | "ice" | "boss";
-export type Role = "entrance" | "yard" | "keyfight" | "spitters" | "hook" | "crabs" | "lake" | "crate" | "reach" | "vault" | "treat" | "boss" | "sandpit" | "prism" | "den" | "eyes" | "shield" | "gallery" | "ferry" | "snowyard" | "slide" | "dark" | "frost" | "lantern" | "torches" | "slidemore" | "hall";
-export type FoeKind = "slime" | "big" | "thistle" | "crab" | "scorpion" | "eye" | "scarab" | "snowman" | "frostling" | "moth";
+export type Role = "entrance" | "yard" | "keyfight" | "spitters" | "hook" | "crabs" | "lake" | "crate" | "reach" | "vault" | "treat" | "boss" | "sandpit" | "prism" | "den" | "eyes" | "shield" | "gallery" | "ferry" | "snowyard" | "slide" | "dark" | "frost" | "lantern" | "torches" | "slidemore" | "hall" | "wheel" | "wet" | "flats" | "gloom" | "raft";
+export type FoeKind = "slime" | "big" | "thistle" | "crab" | "scorpion" | "eye" | "scarab" | "snowman" | "frostling" | "moth" | "barnacle" | "flounder";
 export type Prize = "key" | "hook" | "mirror" | "lantern" | "bosskey" | "heart";
 
 export interface Door { id: number; a: number; b: number; side: Side; gate: Gate; /** The middle of the passage. */ x: number; y: number }
@@ -44,6 +46,8 @@ export interface Room {
     light?: Puzzle;
     /** Torches: light them all at once and the way on opens. */
     fires?: Spot[];
+    /** Turn one and the water goes up or down everywhere. */
+    wheels?: Spot[];
     /** You only see what your light falls on. */
     dark?: boolean;
 }
@@ -51,6 +55,9 @@ export interface Dungeon {
     seed: number;
     /** You come with the hook, or find it here. */
     hook: boolean;
+    /** The same for the other two. */
+    mirror: boolean;
+    lantern: boolean;
     rooms: Room[];
     doors: Door[];
     tiles: Uint8Array;
@@ -58,6 +65,8 @@ export interface Dungeon {
     pots: Spot[];
     /** Rocks frozen into the ice. */
     boulders: Spot[];
+    /** There are wheels, so there's water to move. */
+    wheels: boolean;
     start: Spot;
     tile: (x: number, y: number) => number;
 }
@@ -74,7 +83,10 @@ interface Recipe {
     apart: Role[];
     /** Extra ways round that need the hook. Only where you find it down there. */
     leaps: boolean;
+    /** What you come with. */
     hook: boolean;
+    mirror?: boolean;
+    lantern?: boolean;
     /** What each room's floor is picked from. The rest are dry. */
     floors: Partial<Record<Role, string[]>>;
     foes: Partial<Record<Role, FoeKind[]>>;
@@ -147,7 +159,27 @@ const HALLS: Recipe = {
     notes: ["entrance", "slide", "lantern", "vault"],
     dark: ["dark", "torches", "hall"],
 };
-export const RECIPES = [CELLAR, TEMPLE, HALLS];
+const WORKS: Recipe = {
+    steps: [
+        { name: "wheel", role: "wheel", by: "entrance", zone: 0 },
+        { name: "yard", role: "wet", by: "entrance wheel", zone: 0 },
+        { name: "flats", role: "flats", by: "wheel yard", zone: 0 },
+        { name: "gloom", role: "gloom", by: "wheel yard", zone: 1, gate: "lock" },
+        { name: "ferry", role: "ferry", by: "gloom", zone: 2 },
+        { name: "raft", role: "raft", by: "ferry", zone: 2, gate: "sun" },
+        { name: "torches", role: "torches", by: "gloom", zone: 2, gate: "ice" },
+        { name: "more", role: "slidemore", by: "torches", zone: 2, gate: "sun" },
+        { name: "vault", role: "vault", by: "gloom torches", zone: 3, gate: "lock" },
+    ],
+    full: ["ferry", "raft", "torches", "slidemore", "flats", "wheel", "gloom"], apart: ["flats", "ferry", "raft", "slidemore", "vault"], leaps: false, hook: true, mirror: true, lantern: true,
+    floors: { wheel: WHEEL, flats: FLATS, gloom: WHEEL_DARK, ferry: FERRY, raft: RAFT, torches: TORCHES, slidemore: SLIDE_MORE, entrance: BARE },
+    foes: { wet: ["flounder", "flounder", "crab"], flats: ["flounder"], gloom: ["moth", "flounder", "flounder"], torches: ["crab"], vault: ["barnacle", "barnacle", "flounder", "big"] },
+    chests: { flats: "key", raft: "key", slidemore: "heart", vault: "bosskey" },
+    fights: ["vault"],
+    notes: ["entrance", "wheel", "gloom", "vault"],
+    dark: ["gloom"],
+};
+export const RECIPES = [CELLAR, TEMPLE, HALLS, WORKS];
 
 function plan(rng: Rng, recipe: Recipe): { rooms: Room[]; doors: Door[] } | null {
     const rooms: Room[] = [], doors: Door[] = [];
@@ -230,6 +262,8 @@ export function makeDungeon(seed: number, isle = 0): Dungeon {
                 if (corner >= 3) set(r.x + x, r.y + y, FLOOR);
             }
             for (const [x, y] of [[2, 4], [21, 4], [4, 10], [19, 10]]) posts.push(mid(x, y));
+            // The pool it lives in.
+            if (isle === 3) { r.dark = true; for (let y = 1; y < 6; y++) for (let x = 6 - (y > 1 && y < 5 ? 1 : 0); x < 18 + (y > 1 && y < 5 ? 1 : 0); x++) set(r.x + x, r.y + y, WATER); }
             // Two frozen puddles to fight round.
             if (isle === 2) { r.dark = true; for (let y = 6; y < 9; y++) for (const x0 of [6, 14]) for (let x = 0; x < 4; x++) set(r.x + x0 + x, r.y + y, ICE); }
             continue;
@@ -241,7 +275,8 @@ export function makeDungeon(seed: number, isle = 0): Dungeon {
             const thing = ">v<^".indexOf(ch), wet = "Sab>v<^".includes(ch) && line.includes("~~");
             const rock = ch === "#" && line.includes("i");
             if (rock) boulders.push(mid(x, y));
-            set(r.x + x, r.y + y, rock ? ICE : ch === "#" ? WALL : ch === "~" || ch === "k" || wet ? WATER : ch === "i" || ch === "h" ? ICE : FLOOR);
+            set(r.x + x, r.y + y, rock ? ICE : ch === "#" ? WALL : ch === "~" || ch === "k" || wet ? WATER : ch === "i" || (ch === "h" && line.includes("i")) ? ICE : ch === "m" ? TIDE : ch === "r" ? FLOAT : FLOOR);
+            if (ch === "W") (r.wheels ??= []).push(mid(x, y));
             if (ch === "f") (r.fires ??= []).push(mid(x, y));
             if (ch === "h") r.prize = { ...mid(x, y), kind: recipe.chests[r.role]!, loose: false };
             if (thing >= 0 || "Sab".includes(ch)) {
@@ -287,7 +322,7 @@ export function makeDungeon(seed: number, isle = 0): Dungeon {
             const x = [3, 12, 2, 13].find((q) => shape[0][q] === ".");
             if (x !== undefined) r.note = { ...mid(x, 0), n: recipe.notes.indexOf(r.role) };
         }
-        if (!["lake", "ferry", "slide", "slidemore"].includes(r.role) && !r.moat) for (let i = rng.int(0, 3); i > 0 && free.length; i--) pots.push(take(1.5));
+        if (!["lake", "ferry", "slide", "slidemore", "flats", "raft", "gloom"].includes(r.role) && !r.moat) for (let i = rng.int(0, 3); i > 0 && free.length; i--) pots.push(take(1.5));
     }
 
     // Passages, two tiles wide.
@@ -303,7 +338,7 @@ export function makeDungeon(seed: number, isle = 0): Dungeon {
     }
     const e = rooms[0];
     for (let y = e.y + IH; y < DH; y++) { set(e.x + 7, y, FLOOR); set(e.x + 8, y, FLOOR); }
-    return { seed, hook: recipe.hook, rooms, doors, tiles, posts, pots, boulders, tile, start: { x: e.x + 8, y: e.y + IH - 1.2 } };
+    return { seed, hook: recipe.hook, mirror: !!recipe.mirror, lantern: !!recipe.lantern, rooms, doors, tiles, posts, pots, boulders, wheels: rooms.some((r) => r.wheels), tile, start: { x: e.x + 8, y: e.y + IH - 1.2 } };
 }
 
 function beyond(moat: Side, x: number, y: number) {
@@ -327,17 +362,34 @@ export function check(d: Dungeon): string[] {
     const cell = (p: Spot) => Math.floor(p.y) * DW + Math.floor(p.x);
     const lit = (r: Room): Spot[] => (r.light ? [...r.light.lamps, ...r.light.suns, ...r.light.statues] : []);
     const post = new Set(d.posts.map(cell));
-    const block = new Set([...post, ...d.boulders.map(cell), ...d.rooms.flatMap((r) => [...(r.prize && !r.prize.loose ? [cell(r.prize)] : []), ...(r.crate ? [cell(r.crate)] : []), ...lit(r).map(cell), ...(r.fires ?? []).map(cell)])]);
+    const block = new Set([...post, ...d.boulders.map(cell), ...d.rooms.flatMap((r) => [...(r.prize && !r.prize.loose ? [cell(r.prize)] : []), ...(r.crate ? [cell(r.crate)] : []), ...lit(r).map(cell), ...(r.fires ?? []).map(cell), ...(r.wheels ?? []).map(cell)])]);
     const shut = new Map<number, Door>();
     for (const q of d.doors) if (q.gate !== "open" && q.gate !== "moat") {
         for (let y = Math.floor(q.y - 4); y < q.y + 4; y++) for (let x = Math.floor(q.x - 3); x < q.x + 3; x++) if (inDoor(q, x + 0.5, y + 0.5)) shut.set(y * DW + x, q);
     }
     const steps = [1, -1, DW, -DW];
 
+    /** Everywhere you can get to, turning the wheels as often as you like. */
     const flood = (hook: boolean, open: Set<number>) => {
-        const seen = new Uint8Array(DW * DH), q = [cell(d.start)];
-        seen[q[0]] = 1;
-        const stand = (n: number) => (d.tiles[n] === FLOOR || d.tiles[n] === ICE) && !block.has(n) && !(shut.has(n) && !open.has(shut.get(n)!.id));
+        const wheels = d.rooms.flatMap((r) => (r.wheels ?? []).map(cell)), high = pour(hook, open, false, [cell(d.start)]);
+        if (!wheels.length) return high;
+        const seen = [high, new Uint8Array(DW * DH)];
+        // From each wheel you can reach, the same again with the water the other way.
+        for (let more = true; more; ) {
+            more = false;
+            for (const low of [0, 1]) {
+                const from = wheels.flatMap((w) => steps.map((s) => w + s)).filter((n) => seen[low][n] && !seen[1 - low][n]);
+                if (!from.length) continue;
+                more = true;
+                pour(hook, open, !low, from).forEach((v, n) => { if (v) seen[1 - low][n] = 1; });
+            }
+        }
+        return high.map((v, n) => v | seen[1][n]);
+    };
+    const pour = (hook: boolean, open: Set<number>, low: boolean, from: number[]) => {
+        const seen = new Uint8Array(DW * DH), q = [...from];
+        for (const n of q) seen[n] = 1;
+        const stand = (n: number) => (d.tiles[n] === FLOOR || d.tiles[n] === ICE || d.tiles[n] === (low ? TIDE : FLOAT)) && !block.has(n) && !(shut.has(n) && !open.has(shut.get(n)!.id));
         const go = (n: number) => { if (!seen[n] && stand(n)) { seen[n] = 1; q.push(n); } };
         for (let i = 0; i < q.length; i++) for (const s of steps) {
             // On ice you go until something stops you, or until there's floor again.
@@ -380,6 +432,8 @@ export function check(d: Dungeon): string[] {
     const burns = (r: Room, seen: Uint8Array) => r.fires!.every((f) => steps.some((s) => seen[cell(f) + s] || (d.tiles[cell(f) + s] !== WALL && !block.has(cell(f) + s) && seen[cell(f) + s * 2])));
     const play = (spent: number[]) => {
         const open = new Set(spent), got = new Set<Prize | number>();
+        if (d.mirror) got.add("mirror");
+        if (d.lantern) got.add("lantern");
         let seen = flood(d.hook, open), keys = 0, hook = d.hook;
         for (let more = true; more; ) {
             more = false;

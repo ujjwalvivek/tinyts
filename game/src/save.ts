@@ -11,9 +11,10 @@ export interface Isle {
     /** Which way each standing mirror faces, and the mirages you've been fooled by, or the frozen chests you've thawed. */
     turns?: number[];
     fooled?: number[];
-    /** Braziers lit on the snow. */
+    /** Braziers lit on the snow, or bells rung on the last island. */
     fires?: number[];
 }
+export type End = "lit" | "dark" | "wink";
 export interface Save {
     v: 2;
     seed: number;
@@ -22,13 +23,15 @@ export interface Save {
     oil: number;
     /** Which island you're on, or last left. */
     isle: number;
-    place: "island" | "cellar" | "sea";
+    place: "island" | "cellar" | "sea" | "end";
     hook?: boolean;
     mirror?: boolean;
     lantern?: boolean;
     isles: Isle[];
     /** Where the boat is, how much of the sea you've seen, and the bottles you've picked up. */
-    sea?: { x: number; y: number; chart: string; bottles: number[] };
+    sea?: { x: number; y: number; chart: string; bottles: number[]; /** Where the pack ice has been melted: x and y, one after the other. */ melted?: number[] };
+    /** What you did with the last light. */
+    end?: End;
 }
 /** What's been done in a dungeon. */
 export interface Deep {
@@ -45,6 +48,8 @@ export interface Deep {
     seen: number[];
     /** Rooms whose light puzzle is done. */
     lit?: number[];
+    /** The Works: the water's been let out. */
+    low?: boolean;
     /** Which way each room's statues lean, a bit for each. */
     leans?: Record<number, number>;
 }

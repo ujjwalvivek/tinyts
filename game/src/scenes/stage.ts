@@ -7,6 +7,7 @@ import { Slime, type Foe, type Spit } from "../actors/slimes";
 import { INK } from "../art/ink";
 import { put, type Sprite } from "../art/sheet";
 import type { Art } from "../main";
+import { step } from "../pick";
 import { newIsle, store, type Isle, type Save } from "../save";
 import * as story from "../story/common";
 import { Speech, VIEW } from "../ui";
@@ -92,6 +93,11 @@ export abstract class Stage extends Scene {
     say(name: string, pages: string[], done?: () => void) {
         this.speech = new Speech(this.art.ui, name, pages, () => { this.speech = null; done?.(); this.save(); });
     }
+    /** Say something, then wait for an answer. */
+    ask(pages: string[], answers: string[], done: (pick: number) => void) {
+        const s = new Speech(this.art.ui, "", pages, () => { this.speech = null; done(s.pick); this.save(); }, answers);
+        this.speech = s;
+    }
     protected offer(p: Spot, r: number, up: number, text: () => void) {
         const h = this.hero;
         if (!this.near && Math.hypot(p.x - h.x, (p.y - h.y) * 1.1) < r) this.near = { text, x: p.x, y: p.y - up };
@@ -123,6 +129,8 @@ export abstract class Stage extends Scene {
         }
         if (this.speech) {
             if (this.speech.update(dt)) playSound(sfx.blip({ volume: 0.05 }));
+            const by = step();
+            if (by && this.speech.move(by)) playSound(sfx.blip({ volume: 0.15 }));
             if (actionPressed("act") || actionPressed("slash")) this.speech.next();
             return true;
         }
@@ -154,13 +162,7 @@ export abstract class Stage extends Scene {
         if (this.hook.busy) { h.hold(dt); return; }
         if (actionPressed("slash") && h.slash()) playSound(sfx.dash({ volume: 0.16 }));
         if (this.run.hook && actionPressed("hook") && h.free) { this.hook.fire(h); playSound(sfx.jump({ volume: 0.14 })); h.hold(0); return; }
-        if (this.run.lantern && this.flame.t > 0.55 && actionPressed("flame") && h.free) {
-            const [fx, fy] = STEP[h.dir];
-            Object.assign(this.flame, { t: 0, x: h.x, y: h.y, fx, fy });
-            this.flame.done.clear();
-            playSound(sfx.explosion({ volume: 0.13 }));
-        }
-        this.breathe(dt);
+        this.kindling(dt, h.free);
         h.guarding = !!this.run.mirror && actionDown("guard") && h.free;
         const stick = gamepadStick(0);
         const ix = Number(actionDown("right")) - Number(actionDown("left")) + (Math.abs(stick.x) > 0.2 ? stick.x : 0);
@@ -171,6 +173,17 @@ export abstract class Stage extends Scene {
         if (gap > 0.72) { this.trail.push({ x: h.x, y: h.y, a: last ? Math.atan2(h.y - last.y, h.x - last.x) : 0 }); if (this.trail.length > 70) this.trail.shift(); }
     }
 
+    /** Breathe fire, if there's a lantern to do it with. */
+    protected kindling(dt: number, free = true) {
+        const h = this.hero;
+        if (this.run.lantern && this.flame.t > 0.55 && actionPressed("flame") && free) {
+            const [fx, fy] = STEP[h.dir];
+            Object.assign(this.flame, { t: 0, x: h.x, y: h.y, fx, fy });
+            this.flame.done.clear();
+            playSound(sfx.explosion({ volume: 0.13 }));
+        }
+        this.breathe(dt);
+    }
     /** The flame reaches out about two tiles, and everything on the way feels it. */
     private breathe(dt: number) {
         const f = this.flame, h = this.hero;
@@ -357,9 +370,12 @@ export abstract class Stage extends Scene {
             else put(this.art.cellar.seed, s.x * TILE, s.y * TILE, { angle: this.clock * 9, rgb: s.back ? [1, 0.9, 0.5] : undefined });
         } });
         for (const s of this.scraps) list.push({ y: s.y, draw: () => put(s.s, s.x * TILE, s.y * TILE - s.z, { alpha: clamp((1.1 - s.t) * 3, 0, 1), angle: s.vx + s.t * 6 }) });
-        const f = this.flame;
-        if (f.t < 0.34) list.push({ y: h.y + (f.fy < 0 ? -0.05 : 0.05), draw: () => put(this.art.snow.puff[Math.min(3, Math.floor(f.t / 0.085))], (f.x + f.fx * 0.35) * TILE - Math.abs(f.fy) * 40, f.y * TILE - 15 + f.fy * 46, { angle: (f.fy * Math.PI) / 2, flip: f.fx < 0 }) });
+        this.tongue(list);
         list.push({ y: h.y, draw: () => { if (h.dir === "up") this.hook.draw(h); h.draw(props.shadow, this.art.desert.shield); if (h.dir !== "up") this.hook.draw(h); } });
+    }
+    protected tongue(list: { y: number; draw: () => void }[]) {
+        const f = this.flame, h = this.hero;
+        if (f.t < 0.34) list.push({ y: h.y + (f.fy < 0 ? -0.05 : 0.05), draw: () => put(this.art.snow.puff[Math.min(3, Math.floor(f.t / 0.085))], (f.x + f.fx * 0.35) * TILE - Math.abs(f.fy) * 40, f.y * TILE - 15 + f.fy * 46, { angle: (f.fy * Math.PI) / 2, flip: f.fx < 0 }) });
     }
     /** Lay the dark over everything, less what the lights reach. */
     protected shade() {

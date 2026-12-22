@@ -2,17 +2,19 @@ import { actionPressed, clear, clamp, drawLine, drawSprite, playSound, Scene, sf
 import { INK, RED } from "../art/ink";
 import { put } from "../art/sheet";
 import type { Art } from "../main";
+import { step } from "../pick";
+import type { Save } from "../save";
 
 /** The first page of the chart: a compass, its bearing lines and a choice. */
 export class Title extends Scene {
     private t = 0;
     private pick = 0;
-    constructor(private art: Art, private saved: number | null, private start: (fresh: boolean) => void) { super("title"); }
+    constructor(private art: Art, private saved: Save | null, private start: (fresh: boolean) => void) { super("title"); }
 
     update(dt: number) {
         this.t += dt;
         const n = this.saved === null ? 1 : 2;
-        if (actionPressed("up") || actionPressed("down")) { this.pick = (this.pick + 1) % n; playSound(sfx.blip({ volume: 0.15 })); }
+        if (step()) { this.pick = (this.pick + 1) % n; playSound(sfx.blip({ volume: 0.15 })); }
         if (actionPressed("act") || actionPressed("slash")) { playSound(sfx.menuAccept({ volume: 0.3 })); this.start(this.saved === null || this.pick === 1); }
     }
 
@@ -32,12 +34,17 @@ export class Title extends Scene {
         ui.title.draw("the Lights", 70, 138, INK);
         ui.title.draw("Out?", 70, 206, RED);
         ui.small.draw("It wasn't me.", 238, 236, INK);
-        const rows = this.saved === null ? ["Set out"] : [`Carry on, sea no. ${this.saved}`, "Set out on a new sea"];
+        const rows = this.saved === null ? ["Set out"] : [`Carry on, sea no. ${this.saved.seed}`, "Set out on a new sea"];
         rows.forEach((r, i) => {
             const on = i === this.pick;
             if (on) put(hero.moves.walk.side[Math.floor(this.t * 9) % 6], 88, 497 - (rows.length - 1 - i) * 32, { scale: 0.62 });
             ui.text.draw(r, 118, 474 - (rows.length - 1 - i) * 32, on ? RED : INK);
         });
+        // How the lights are doing, if you've been out before.
+        if (this.saved) for (let i = 0; i < 4; i++) {
+            const on = this.saved.isles[i]?.stage === 4 && this.saved.end !== "dark";
+            put(props.lighthouses[on ? 1 : 0], 600 + i * 66, 452, { scale: 0.34, alpha: i < this.saved.isles.length ? 1 : 0.35 });
+        }
         ui.small.draw("Move: arrows or WASD    Sword: Space    Talk: E    Map: M", 926, 505, INK, "right");
     }
 }

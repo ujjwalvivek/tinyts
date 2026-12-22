@@ -1,7 +1,7 @@
 import { clamp, createRng, noise2D } from "@ujjwalvivek/tinyts/core";
 import { dot, INK, pen, steady, wobble, type Ctx } from "../art/ink";
 import { colour, Painting } from "./ground";
-import { blocked, H, makeLand, TILE, W, type Land } from "./land";
+import { blocked, H, LOW, makeLand, TILE, W, type Land } from "./land";
 import type { Spot } from "./town";
 
 // The sea between the islands. The islands on it are the real ones from this
@@ -10,12 +10,16 @@ import type { Spot } from "./town";
 /** How much smaller an island is out here. */
 export const SMALL = 4.2;
 /** Where each island's corner sits, and how far north the fog starts. */
-export const CORNERS: Spot[] = [{ x: 7, y: 52 }, { x: 76, y: 47 }, { x: 62, y: 3 }];
+export const CORNERS: Spot[] = [{ x: 7, y: 52 }, { x: 76, y: 47 }, { x: 62, y: 3 }, { x: 9, y: 2.5 }];
 export const FOG = 25;
 export const REEF = 53;
 /** Pack ice fills the north-west corner of the chart, in squares this wide. */
-export const PACK = { x: 46, y: 26, step: 1.7 };
-export const packed = (x: number, y: number) => x < PACK.x + noise2D(y / 5, 3, 12) * 3 && y < PACK.y + noise2D(x / 5, 9, 12) * 3;
+export const PACK = { x: 46, y: 26.5, step: 1.7 };
+/** Open water in the middle of it, round the island nobody can get to. */
+const lagoon = (x: number, y: number) => ((x - 22) / 16.5) ** 2 + ((y - 11) / 11.5) ** 2 < 1 + (noise2D(x / 4, y / 4, 21) - 0.5) * 0.25;
+export const packed = (x: number, y: number) => x < PACK.x + noise2D(y / 5, 3, 12) * 3 && y < PACK.y + noise2D(x / 5, 9, 12) * 3 && !lagoon(x, y);
+/** How far round each breath of fire the ice is gone, in tiles. */
+export const MELT = 2.1;
 
 /** One piece of it. Every other row is shifted along, and none of them sits quite straight. */
 export const floe = (i: number, j: number) => {
@@ -32,6 +36,7 @@ export interface Sea {
     masts: Spot[];
     jellies: Spot[];
     bottles: Spot[];
+    /** Rocks, islands and the edge of the chart. The pack ice is kept apart, since it can go. */
     solid: (x: number, y: number) => boolean;
 }
 
@@ -48,7 +53,7 @@ function shore(land: Land, dock: Spot, x: number, y: number, isle: number) {
 export function makeSea(seed: number): Sea {
     const rng = createRng(seed * 31 + 7), lands = CORNERS.map((_, i) => makeLand(seed, i));
     const docks = lands.map((l, i) => ({ x: CORNERS[i].x + (l.town.x + l.plan.boat.x) / SMALL, y: CORNERS[i].y + (l.town.y + l.plan.boat.y) / SMALL }));
-    const dry = (x: number, y: number) => lands.some((l, i) => shore(l, docks[i], x, y, i) > -0.012);
+    const dry = (x: number, y: number) => lands.some((l, i) => shore(l, docks[i], x, y, i) > (i === 3 ? LOW : 0) - 0.012);
     const rocks: Sea["rocks"] = [], masts: Spot[] = [];
     // The reef, from the fog down to the bottom of the chart, with a wreck every so often.
     const bend = (y: number) => REEF + (noise2D(y / 9, 3, seed) - 0.5) * 9;
@@ -58,7 +63,7 @@ export function makeSea(seed: number): Sea {
         if (rng.chance(0.55)) rocks.push({ x: bend(y) + rng.pick([-1, 1]) * rng.range(1.7, 2.6), y, v: rng.int(0, 2), r: 0.4, size: rng.range(0.4, 0.7) });
     }
     for (let y = 32; y < H - 5; y += 11) { masts.push({ x: bend(y) - 3, y }); masts.push({ x: bend(y + 2.4) + 3, y: y + 2.4 }); }
-    const clear = (p: Spot, r: number) => ![0, 1, 2, 3, 4, 5, 6, 7].some((k) => dry(p.x + Math.cos(k * 0.785) * r, p.y + Math.sin(k * 0.785) * r)) && !dry(p.x, p.y) && docks.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 6);
+    const clear = (p: Spot, r: number) => ![0, 1, 2, 3, 4, 5, 6, 7].some((k) => dry(p.x + Math.cos(k * 0.785) * r, p.y + Math.sin(k * 0.785) * r)) && !dry(p.x, p.y) && !packed(p.x, p.y) && docks.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 6);
     const spots = (n: number, r: number, gap: number, away: Spot[]) => {
         const out: Spot[] = [];
         for (let i = 0; i < 3000 && out.length < n; i++) {
@@ -78,7 +83,6 @@ export function makeSea(seed: number): Sea {
         n++;
     }
     const solid = (x: number, y: number) => {
-        if (packed(x, y)) return true;
         if (x < 1.5 || y < 2 || x > W - 1.5 || y > H - 1.5 || dry(x, y)) return true;
         return rocks.some((r) => Math.abs(r.x - x) < r.r && Math.abs(r.y - y) < r.r * 0.8) || masts.some((m) => Math.hypot(m.x - x, m.y - y) < 0.4);
     };
@@ -88,6 +92,11 @@ export function makeSea(seed: number): Sea {
 
 /** Can you sail, hooking over the reef, from any pier to any other? Used by `npm run check`. */
 export function checkSea(sea: Sea): string[] {
+    // The first three without the lantern, then the last one through the ice.
+    const iced = { ...sea, docks: sea.docks.slice(0, 3), solid: (x: number, y: number) => packed(x, y) || sea.solid(x, y) };
+    return [...new Set([...sail(iced), ...sail(sea)])];
+}
+function sail(sea: Sea): string[] {
     const w = W * 2, h = H * 2, seen = new Uint8Array(w * h), at = (p: Spot) => Math.round(p.y * 2) * w + Math.round(p.x * 2);
     const q = [at(sea.docks[0])];
     seen[q[0]] = 1;
@@ -126,15 +135,15 @@ export class Ocean extends Painting {
             for (const t of l.things) {
                 const p = small(t, i);
                 if (t.kind !== "tree" || !near(p) || this.views[i].height(t.x, t.y) < 0.01) continue;
-                dot(g, p.x, p.y - 4, 5, 5); dot(g, p.x, p.y - 4, 3.8, 3.8, i === 2 ? "#e6eef0" : i ? "#8aa85a" : t.v === 7 ? "#d3893f" : "#7da35a");
+                dot(g, p.x, p.y - 4, 5, 5); dot(g, p.x, p.y - 4, 3.8, 3.8, i === 2 ? "#e6eef0" : i === 3 ? "#6f9484" : i ? "#8aa85a" : t.v === 7 ? "#d3893f" : "#7da35a");
             }
             for (const b of l.plan.houses) {
                 const p = small({ x: b.x + l.town.x, y: b.y + l.town.y }, i);
                 if (!near(p)) continue;
                 steady(p.x | 0);
-                g.fillStyle = ["#f7e8c6", "#eccb9a", "#b98a68"][i]; g.fillRect(p.x - 7, p.y - 10, 14, 10);
+                g.fillStyle = ["#f7e8c6", "#eccb9a", "#b98a68", "#a99a8c"][i]; g.fillRect(p.x - 7, p.y - 10, 14, 10);
                 pen(g, [[p.x - 7, p.y - 10], [p.x + 7, p.y - 10], [p.x + 7, p.y], [p.x - 7, p.y]], 1.6, INK, true);
-                g.fillStyle = i === 2 ? "#eef4f4" : i ? "#d99a6c" : ["#d2573f", "#5b87b0", "#d9a441"][b.roof]; g.fillRect(p.x - 9, p.y - 16, 18, 7);
+                g.fillStyle = i === 2 ? "#eef4f4" : i === 3 ? "#6f8a8c" : i ? "#d99a6c" : ["#d2573f", "#5b87b0", "#d9a441"][b.roof]; g.fillRect(p.x - 9, p.y - 16, 18, 7);
                 pen(g, [[p.x - 9, p.y - 16], [p.x + 9, p.y - 16], [p.x + 9 + wobble(0, 1), p.y - 9], [p.x - 9, p.y - 9]], 1.6, INK, true);
             }
         });

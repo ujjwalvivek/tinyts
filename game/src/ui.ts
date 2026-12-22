@@ -22,6 +22,8 @@ export function makeUi(s: Sheet) {
         hearts: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => paper(s, 22 + n * 30, 44)),
         oil: paper(s, 96, 44),
         tools: paper(s, 146, 44),
+        tide: paper(s, 146, 40),
+        scroll: paper(s, 720, 118),
         note: paper(s, 250, 40),
         key: paper(s, 36, 34),
         compass: compass(s),
@@ -34,7 +36,9 @@ export class Speech {
     private page = 0;
     private count = 0;
     private lines: string[] = [];
-    constructor(private ui: Ui, private name: string, private pages: string[], private done?: () => void) { this.open(); }
+    /** Which answer is marked, when there's a question at the end. */
+    pick = 0;
+    constructor(private ui: Ui, private name: string, private pages: string[], private done?: () => void, private answers: string[] = []) { this.open(); }
 
     private open() {
         this.lines = this.ui.text.wrap(this.pages[this.page], 580);
@@ -48,6 +52,14 @@ export class Speech {
         if (this.count < this.total) this.count += dt * 48;
         return this.count < this.total && Math.floor(this.count / 3) > was;
     }
+    /** Waiting for you to choose. */
+    get asking() { return this.answers.length > 0 && this.page === this.pages.length - 1 && this.count >= this.total; }
+    /** Move the mark. Returns false when there's nothing to choose. */
+    move(by: number): boolean {
+        if (!this.asking) return false;
+        this.pick = (this.pick + by + this.answers.length) % this.answers.length;
+        return true;
+    }
     /** Finish the page, or turn it. Returns false when the talk is over. */
     next(): boolean {
         if (this.count < this.total) { this.count = this.total; return true; }
@@ -60,12 +72,15 @@ export class Speech {
         put(this.ui.speech, x, y);
         if (this.name) this.ui.bold.draw(this.name, x + 26, y + 18, RED);
         let left = Math.floor(this.count);
-        const top = this.name ? y + 45 : y + 30;
+        const top = this.name ? y + 45 : y + (this.answers.length ? 19 : 30);
         this.lines.forEach((l, i) => {
             if (left > 0) this.ui.text.draw(l, x + 26, top + i * 26, INK, "left", left);
             left -= l.length;
         });
-        if (this.count >= this.total) put(props.more, x + 604, y + 88 + Math.sin(clock * 5) * 2);
+        if (this.asking) {
+            const w = 640 / this.answers.length;
+            this.answers.forEach((a, i) => { const cx = x + w * (i + 0.5); this.ui.bold.draw(a, cx, y + 79, i === this.pick ? RED : INK, "center"); if (i === this.pick) put(props.more, cx - a.length * 5 - 14 + Math.sin(clock * 5) * 2, y + 86, { angle: -Math.PI / 2 }); });
+        } else if (this.count >= this.total) put(props.more, x + 604, y + 88 + Math.sin(clock * 5) * 2);
     }
 }
 
@@ -85,7 +100,7 @@ export class MapScreen {
         for (const t of land.things) if (t.kind === "tree" && chart.knows(t)) {
             g.fillStyle = INK;
             g.beginPath(); g.arc(t.x * k, t.y * k - 2, 3, 0, 7); g.fill();
-            g.fillStyle = land.isle === 2 ? "#dfe9ea" : t.v === 7 ? "#d3893f" : "#7da35a";
+            g.fillStyle = land.isle === 2 ? "#dfe9ea" : land.isle === 3 ? "#5c8068" : t.v === 7 ? "#d3893f" : "#7da35a";
             g.beginPath(); g.arc(t.x * k, t.y * k - 2, 2.1, 0, 7); g.fill();
         }
         this.seen = chart.seen((x, y) => land.height(x, y) > 0);
@@ -103,7 +118,7 @@ export class MapScreen {
         const [hx, hy] = at(hero);
         put(props.mark, hx, hy - 3 - Math.abs(Math.sin(clock * 4)) * 5);
         put(ui.compass, 96, 400);
-        ui.bold.draw(["Meadow", "Desert", "Snow"][land.isle], 34, 40, RED);
+        ui.bold.draw(["Meadow", "Desert", "Snow", "Drowned"][land.isle], 34, 40, RED);
         ui.text.draw("island", 34, 66, INK);
         ui.text.draw(`${Math.round(this.seen * 100)}% charted`, 34, 106, INK);
         ui.small.draw(`Sea no. ${land.seed}`, 34, 134, INK);
@@ -132,7 +147,7 @@ export class CellarMap {
                 const [x0, y0, x1, y1] = [r.x * k, r.y * k, (r.x + r.w) * k, (r.y + r.h) * k];
                 shape(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "#d8cbb2", 2.6, 1, 0);
                 hatch(g, x0 + 4, y1 + 3, x1 - x0, 6, 12, 1.1);
-                for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (plan.tile(r.x + x, r.y + y) > 1) { g.fillStyle = plan.tile(r.x + x, r.y + y) === 2 ? "#7ab2ba" : "#c3dfe8"; g.fillRect((r.x + x) * k, (r.y + y) * k, k + 0.5, k + 0.5); }
+                for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (plan.tile(r.x + x, r.y + y) > 1) { g.fillStyle = [2, 5].includes(plan.tile(r.x + x, r.y + y)) ? "#7ab2ba" : plan.tile(r.x + x, r.y + y) === 4 ? "#b9a994" : "#c3dfe8"; g.fillRect((r.x + x) * k, (r.y + y) * k, k + 0.5, k + 0.5); }
                 pen(g, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 2.4, INK, true);
             }
         });

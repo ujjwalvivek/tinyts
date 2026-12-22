@@ -8,6 +8,8 @@ import { across, TOWNS, type House, type Spot, type Town } from "./town";
 export const TILE = 32;
 export const W = 112;
 export const H = 84;
+/** On the last island the sea goes in and out: sand between these heights is dry at low tide only. */
+export const LOW = -0.05, HIGH = 0.03;
 /** How far below its edge a cliff's face reaches, in tiles. */
 export const FACE = 1.7;
 
@@ -37,9 +39,9 @@ export interface Land {
     slimes: (Spot & { big: boolean })[];
     /** Above 0 is frozen water, and there's no stopping on it. */
     ice: (x: number, y: number) => number;
-    /** Mirrors standing in the open, in the order the light visits them. On the snow, cold fires. */
+    /** Mirrors standing in the open, in the order the light visits them. On the snow, cold fires. On the last island, bells. */
     stones: Spot[];
-    /** Chests that aren't there. On the snow, chests frozen solid. */
+    /** Chests that aren't there. On the snow, chests frozen solid. On the last island, where the fish are. */
     mirages: Spot[];
 }
 
@@ -217,6 +219,9 @@ function attempt(seed: number, isle: number): Land | null {
         return fractalNoise2D(x / 15, y / 15, 4, 2, 0.5, seed) * 0.9 - 0.2 - r * 2.1 - (1 - smooth(2, 9, edge)) * 0.6;
     };
 
+    // The last island is cut through by channels that the tide fills.
+    const channel = (x: number, y: number) => (isle < 3 ? 0 : 1 - smooth(0.03, 0.075, Math.abs(fractalNoise2D(x / 17, y / 17, 2, 2, 0.5, seed + 91) - 0.5)));
+
     // Find a shore where the town fits: land under the houses, sea off the pier.
     let best = -99;
     const town = { x: 0, y: 0 };
@@ -232,7 +237,8 @@ function attempt(seed: number, isle: number): Land | null {
     const here = <T extends Spot>(p: T): T => ({ ...p, x: p.x + town.x, y: p.y + town.y });
 
     const height = table((x, y) => {
-        const h = raw(x, y), tx = x - town.x, ty = y - town.y;
+        const tx = x - town.x, ty = y - town.y, base = raw(x, y), near = isle < 3 ? 0 : 1 - smooth(3, 9, Math.max(-tx, -ty, tx - TOWN.w, ty - TOWN.h));
+        const h = base > -0.05 ? lerp(base, Math.min(base, -0.026), channel(x, y) * (1 - near)) : base;
         if (tx < -9 || ty < -9 || tx > TOWN.w + 9 || ty > TOWN.h + 9) return h;
         let a = 0, b = 0;
         for (const [px, py, r] of TOWN.land) a = Math.max(a, 1 - smooth(r * 0.6, r * 1.5, Math.hypot(tx - px, ty - py)));
@@ -241,7 +247,7 @@ function attempt(seed: number, isle: number): Land | null {
     });
     const h = reader(height);
     // Now and then the bay is a pond. Finn got in somehow, so cut the way out.
-    const stuck = aground(h, here(TOWN.boat), (x, y) => TOWN.land.some(([a, b, r]) => Math.hypot(x - town.x - a, y - town.y - b) < r + 1.5));
+    const stuck = aground(isle === 3 ? (x, y) => h(x, y) - LOW : h, here(TOWN.boat), (x, y) => TOWN.land.some(([a, b, r]) => Math.hypot(x - town.x - a, y - town.y - b) < r + 1.5));
     if (stuck.length) for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
         const x = i / Q, y = j / Q;
         let d = 9;
@@ -279,7 +285,7 @@ function attempt(seed: number, isle: number): Land | null {
     const onPier = (x: number, y: number) => x > pier.x0 && x < pier.x1 && y > pier.y0 && y < pier.y1;
     const ground = (x: number, y: number) => {
         if (onPier(x, y)) return false;
-        if (x < 1 || y < 1 || x > W - 1 || y > H - 1 || h(x, y) < 0.004) return true;
+        if (x < 1 || y < 1 || x > W - 1 || y > H - 1 || h(x, y) < (isle === 3 ? LOW : 0.004)) return true;
         if (Math.abs(x - gate.x) < 1.7 && y > gate.y - 3 && y < gate.y) return true;
         if (hill(x, y) > -0.1 || cliff(x, y)) return true;
         for (const b of houses) if (Math.abs(x - b.x) < b.w / 2 && y > b.y - 1.9 && y < b.y) return true;
@@ -371,7 +377,7 @@ function attempt(seed: number, isle: number): Land | null {
         const k = key(x, y);
         buckets.set(k, [...(buckets.get(k) ?? []), t]);
     };
-    const dry = [0, 0.07, 0.01][isle];
+    const dry = [0, 0.07, 0.01, 0.05][isle];
     for (let i = 0; i < 15000; i++) {
         const x = rng.range(2, W - 2), y = rng.range(2, H - 2);
         const wood = fractalNoise2D(x / 6, y / 6, 2, 2, 0.5, seed + 21);
@@ -393,7 +399,7 @@ function attempt(seed: number, isle: number): Land | null {
     const open: Spot[] = [];
     for (let i = 0; i < reach.length; i++) if (reach[i] > 34) {
         const p = cell(i);
-        if (h(p.x, p.y) > 0.03 && !(across(TOWN, p.x - town.x) > 2 && across(TOWN, p.x - town.x) < 20 && p.y > town.y + 3 && p.y < town.y + 16)) open.push(p);
+        if (h(p.x, p.y) > (isle === 3 ? 0.05 : 0.03) && !(across(TOWN, p.x - town.x) > 2 && across(TOWN, p.x - town.x) < 20 && p.y > town.y + 3 && p.y < town.y + 16)) open.push(p);
     }
     const spread = (n: number, gap: number, taken: Spot[], ok: (p: Spot) => boolean) => {
         const out: Spot[] = [];
@@ -413,8 +419,11 @@ function attempt(seed: number, isle: number): Land | null {
     let stones: Spot[] = [], mirages: Spot[] = [];
     if (isle) {
         const taken = [lighthouse, start, ...chests];
-        stones = spread(isle + 2, isle === 1 ? 20 : 17, taken, (p) => clear(p) && path(p.x, p.y) > 1.6);
-        if (stones.length < isle + 2) return null;
+        const many = [0, 3, 4, 3][isle];
+        // The drowned bells stand out in the channels, where the tide covers them.
+        if (isle === 3) { open.length = 0; for (let i = 0; i < reach.length; i++) if (reach[i] > 34) { const p = cell(i), q = h(p.x, p.y); if (q > -0.035 && q < -0.015) open.push(p); } }
+        stones = spread(many, isle === 1 ? 20 : 17, taken, (p) => clear(p) && path(p.x, p.y) > (isle === 3 ? 0.8 : 1.6));
+        if (stones.length < many) return null;
         if (isle === 2) {
             // A burning stick lasts so long, so no fire may be far from the one before.
             const left = [...stones], order: Spot[] = [];
@@ -435,16 +444,17 @@ function attempt(seed: number, isle: number): Land | null {
         }
         for (const s of stones) for (let j = Math.ceil((s.y - 0.4) * Q); j <= (s.y + 0.1) * Q; j++) for (let i = Math.ceil((s.x - 0.5) * Q); i <= (s.x + 0.5) * Q; i++) bits[j * GW + i] = 1;
         // A mirror in a narrow place can shut something in. Try another island if so.
-        const again = walk(start, grid), open = (p: Spot) => again[Math.round(p.y * 2) * NW + Math.round(p.x * 2)] >= 0;
-        if (![...chests, ...slimes, { x: lighthouse.x, y: lighthouse.y + 0.5 }, ...stones.map((q) => ({ x: q.x, y: q.y + 1 }))].every(open)) return null;
-        mirages = spread(4, 14, [...taken, ...stones], clear);
+        const again = walk(start, grid), got = (p: Spot) => again[Math.round(p.y * 2) * NW + Math.round(p.x * 2)] >= 0;
+        if (![...chests, ...slimes, { x: lighthouse.x, y: lighthouse.y + 0.5 }, ...stones.map((q) => ({ x: q.x, y: q.y + 1 }))].every(got)) return null;
+        // On the last island there aren't any, so these are where the fish are.
+        mirages = isle < 3 ? spread(4, 14, [...taken, ...stones], clear) : spread(10, 9, stones, () => true);
     }
 
     const tufts: Land["tufts"] = [], waves: Land["waves"] = [];
     for (let i = 0; i < 7000; i++) {
         const x = rng.range(1, W - 1), y = rng.range(1, H - 1), q = h(x, y), v = rng.int(0, 9);
         if (q > 0.06 && ice(x, y) < 0 && path(x, y) > 0.25 && !cliff(x, y) && Math.abs(hill(x, y)) > 0.2 && !grid(x, y)) tufts.push({ x, y, v });
-        else if (q < -0.035 && q > -0.3 && i % 5 === 0 && !onPier(x, y) && h(x - 0.6, y) < -0.03 && h(x + 0.6, y) < -0.03) waves.push({ x, y, v });
+        else if (q < (isle === 3 ? LOW : 0) - 0.035 && q > -0.3 && i % 5 === 0 && !onPier(x, y) && h(x - 0.6, y) < -0.03 && h(x + 0.6, y) < -0.03) waves.push({ x, y, v });
     }
     things.sort((a, b) => a.y - b.y);
     return { seed, isle, plan: TOWN, town, height: h, hill, path, cliff, solid: grid, things, tufts, waves, lighthouse, chests, slimes, ice, stones, mirages };

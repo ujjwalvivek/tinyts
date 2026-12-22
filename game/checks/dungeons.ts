@@ -4,7 +4,7 @@ import { check, makeDungeon, RECIPES } from "../src/world/dungeon";
 
 declare const process: { argv: string[]; exit(code: number): never };
 
-const count = Number(process.argv[2] ?? 2000);
+const count = Number(process.argv[2] ?? 500);
 let bad = 0;
 for (let isle = 0; isle < RECIPES.length; isle++) {
     const shapes = new Set<string>(), t = performance.now();

@@ -1,4 +1,4 @@
-import { addTouchControls, bindAction, engineStart, getRendererStats, SceneManager, unlockAudio } from "@ujjwalvivek/tinyts/core";
+import { bindAction, engineStart, getRendererStats, SceneManager, unlockAudio } from "@ujjwalvivek/tinyts/core";
 import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
 import { makeHeroArt } from "./actors/hero";
 import { makeSlimeArt } from "./actors/slimes";
@@ -8,6 +8,7 @@ import { makeProps } from "./art/props";
 import { Sheet, type Sprite } from "./art/sheet";
 import { makeCellar } from "./art/cellar";
 import { camel, desertLook, makeDesert } from "./art/desert";
+import { drownedLook, heron, makeDrowned } from "./art/ebb";
 import { makeSea } from "./art/sea";
 import { makeSnow, penguin, snowLook } from "./art/snow";
 import { load, newSave, type Save } from "./save";
@@ -18,8 +19,12 @@ import { Meadow } from "./scenes/meadow";
 import { Sea } from "./scenes/sea";
 import { Snow } from "./scenes/snow";
 import { Halls } from "./scenes/halls";
+import { Drowned } from "./scenes/drowned";
+import { Works } from "./scenes/works";
+import { Ending } from "./scenes/ending";
 import { Stage } from "./scenes/stage";
 import { Title } from "./scenes/title";
+import { touchPad } from "./touch";
 import { TOWNS } from "./world/town";
 import { makeGrain } from "./world/ground";
 import { makeUi, VIEW } from "./ui";
@@ -30,13 +35,13 @@ function makeArt() {
     const hero = makeHeroArt(people);
     const slime = makeSlimeArt(people);
     const folk: Record<string, Record<Facing, Sprite[]>> = {};
-    for (const who of [...Object.keys(FOLK), "gerald", "pim"]) {
+    for (const who of [...Object.keys(FOLK), "gerald", "pim", "heron"]) {
         const all = (folk[who] = {} as Record<Facing, Sprite[]>);
-        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => (who === "gerald" ? (steady(b), camel(g, f, b)) : who === "pim" ? (steady(b), penguin(g, f, b)) : person(g, FOLK[who], f, { breath: b }, b + 60))));
+        for (const f of ["down", "up", "side"] as const) all[f] = [0, 1].map((b) => people.add(CELL.w, CELL.h, FEET.x, FEET.y, (g) => (who === "gerald" ? (steady(b), camel(g, f, b)) : who === "pim" ? (steady(b), penguin(g, f, b)) : who === "heron" ? (steady(b), heron(g, f, b)) : person(g, FOLK[who], f, { breath: b }, b + 60))));
     }
     const props = makeProps(things);
-    const looks = [props, desertLook(new Sheet(), TOWNS[1].houses), snowLook(new Sheet(), TOWNS[2].houses)];
-    return { hero, slime, folk, props, looks, desert: makeDesert(new Sheet()), snow: makeSnow(new Sheet()), sea: makeSea(new Sheet()), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
+    const looks = [props, desertLook(new Sheet(), TOWNS[1].houses), snowLook(new Sheet(), TOWNS[2].houses), drownedLook(new Sheet(), TOWNS[3].houses)];
+    return { hero, slime, folk, props, looks, desert: makeDesert(new Sheet()), snow: makeSnow(new Sheet()), drowned: makeDrowned(new Sheet()), sea: makeSea(new Sheet()), ui: makeUi(new Sheet()), cellar: makeCellar(new Sheet()), grain: makeGrain() };
 }
 export type Art = ReturnType<typeof makeArt>;
 
@@ -63,19 +68,24 @@ bindAction("guard", ["KeyL", "KeyC", "ShiftLeft", "Gamepad4", "Gamepad5"]);
 bindAction("flame", ["KeyI", "KeyV", "Gamepad6", "Gamepad7"]);
 bindAction("act", ["KeyE", "Enter", "Gamepad0"]);
 bindAction("map", ["KeyM", "Tab", "Gamepad3"]);
-addTouchControls({ left: "KeyA", right: "KeyD", up: "KeyW", down: "KeyS", buttons: [{ label: "Cut", keys: "Space" }, { label: "Hook", keys: "KeyK" }, { label: "Talk", keys: "KeyE" }, { label: "Map", keys: "KeyM" }] });
+touchPad(() => {
+    const s = scenes.current, run = s instanceof Stage ? s.run : null;
+    return { hook: !!run?.hook || s instanceof Sea, guard: !!run?.mirror, fire: !!run?.lantern, talking: !(s instanceof Stage) || !!s.speech, asking: s instanceof Title || (s instanceof Stage && !!s.speech?.asking) };
+});
 
 // The seed can come from the address, so a sea can be shared as a link.
 const asked = Number(new URLSearchParams(location.search).get("sea")) || null;
-const saved = load();
 const go = (run: Save) => {
-    const scene = run.place === "sea" ? new Sea(art, run, go) : run.place === "cellar" ? new [Cellar, Temple, Halls][run.isle](art, run, go) : new [Meadow, Desert, Snow][run.isle](art, run, go);
+    const scene = run.place === "end" ? new Ending(art, run, title) : run.place === "sea" ? new Sea(art, run, go) : run.place === "cellar" ? new [Cellar, Temple, Halls, Works][run.isle](art, run, go) : new [Meadow, Desert, Snow, Drowned][run.isle](art, run, go);
     scenes.replace(scene);
     // For checks and screenshots: open the page with ?debug.
     if (location.search.includes("debug")) Object.assign(globalThis, { play: scene, drawn: getRendererStats });
 };
-const start = (fresh: boolean) => go(!fresh && saved ? saved : newSave(asked ?? 1 + Math.floor(Math.random() * 99999)));
+function title() {
+    const saved = load(), mine = saved && (!asked || asked === saved.seed) ? saved : null;
+    scenes.replace(new Title(art, mine, (fresh) => go(!fresh && mine ? mine : newSave(asked ?? 1 + Math.floor(Math.random() * 99999)))));
+}
 addEventListener("pagehide", () => { const s = scenes.current; if (s instanceof Stage) s.save(); });
-scenes.push(new Title(art, saved && (!asked || asked === saved.seed) ? saved.seed : null, start));
+title();
 
 for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => unlockAudio(), { once: true });

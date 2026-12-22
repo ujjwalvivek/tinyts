@@ -1,6 +1,6 @@
-import { clamp, fractalNoise2D, noise2D, refreshTexture, type Camera, drawSprite, vec2 } from "@ujjwalvivek/tinyts/core";
+import { clamp, Color, fractalNoise2D, noise2D, refreshTexture, type Camera, drawSprite, vec2 } from "@ujjwalvivek/tinyts/core";
 import { canvas, dot, INK, pen, steady, wobble, type Ctx } from "../art/ink";
-import { FACE, H, TILE, W, type Land } from "./land";
+import { FACE, H, HIGH, LOW, TILE, W, type Land } from "./land";
 
 // The island painted as one big chart, in squares as you get near them.
 // A square is painted once; a few canvases are reused for all of them.
@@ -10,12 +10,13 @@ const POOL = 42;
 
 export const PAPER = [243, 230, 200];
 export const SEA = [122, 178, 186], STONE = [176, 152, 140], ICE = [150, 200, 216], INKED = [43, 37, 54];
-const TRACK = [247, 234, 204];
+const TRACK = [247, 234, 204], MUD = [186, 172, 152];
 /** Each island's paints: two for the land, then the beach, hilltops, cliffs and the edge of the beach. */
 const PAINTS = [
     { a: [186, 200, 140], b: [158, 184, 126], sand: [238, 210, 150], hill: [214, 196, 158], stone: STONE, edge: [112, 140, 96] },
     { a: [240, 211, 150], b: [230, 192, 132], sand: [248, 230, 184], hill: [222, 164, 118], stone: [186, 116, 88], edge: [204, 158, 98] },
     { a: [240, 244, 242], b: [214, 228, 234], sand: [222, 230, 230], hill: [250, 251, 248], stone: [142, 156, 182], edge: [142, 168, 190] },
+    { a: [150, 176, 154], b: [128, 160, 148], sand: [214, 200, 168], hill: [176, 184, 170], stone: [120, 118, 138], edge: [92, 122, 116] },
 ];
 
 const ease = (a: number, b: number, x: number) => {
@@ -61,8 +62,16 @@ export function colour(land: Land, px: number, py: number, scale: number, gx = p
     const e = 0.5 / TILE;
     const slope = Math.hypot(land.height(wx + e, wy) - land.height(wx - e, wy), land.height(wx, wy + e) - land.height(wx, wy - e)) + 1e-5;
     const line = (iso: number, w: number) => clamp((w / 2 + 0.5 * scale - Math.abs(h - iso) / slope) / scale, 0, 1);
+    // Where the sea starts: at low tide, on the last island.
+    const low = land.isle === 3 ? LOW : 0;
     let ink = 0;
-    if (h > 0) {
+    if (low && h > low && h < HIGH) {
+        // Sea bed for half the day, and not sure about the other half.
+        mix(MUD, 0.62 + wash * 0.3);
+        if (gaps((px + py * 0.35) * 1.1, (py - px * 0.35) * 7) > 0.68) mix(SEA, 0.42);
+        mix(paint.sand, ease(HIGH - 0.018, HIGH, h) * 0.6);
+        ink = Math.max(line(HIGH - 0.002, 1.1) * (gaps(gx + 77, gy) > 0.5 ? 0.45 : 0), line(-0.034, 1) * (gaps(gx, gy + 99) > 0.55 ? 0.3 : 0));
+    } else if (h > low) {
         const p = land.hill(x, y), d = land.path(x, y);
         const face = p <= 0 && p > -9 && land.cliff(x, y);
         if (h < 0.045 && d > -0.2) mix(paint.sand, 0.75);
@@ -83,10 +92,10 @@ export function colour(land: Land, px: number, py: number, scale: number, gx = p
             ink = clamp((0.7 + 0.5 * scale - Math.abs(d) / s) / scale, 0, 1) * 0.6;
         }
     } else {
-        mix(SEA, 0.24 + 0.68 * ease(-0.17, 0, h) + (wash - 0.5) * 0.45);
-        if (h > -0.1) for (const [iso, a] of RINGS) if (gaps(gx + iso * 9000, gy) > 0.24) ink = Math.max(ink, line(iso, 1.4) * a);
+        mix(SEA, 0.24 + 0.68 * ease(low - 0.17, low, h) + (wash - 0.5) * 0.45);
+        if (h > low - 0.1) for (const [iso, a] of RINGS) if (gaps(gx + iso * 9000, gy) > 0.24) ink = Math.max(ink, line(low + iso, 1.4) * a);
     }
-    if (h < 0.05 && h > -0.05) ink = Math.max(ink, line(0, 3.2));
+    if (h < low + 0.05 && h > low - 0.05) ink = Math.max(ink, line(low, low ? 2.4 : 3.2));
     mix(INKED, ink * 0.92);
     const shade = 1 + (fibre(gx, gy) - 0.5) * 0.075 + (cloud(gx + 99, (gy >> 1) + 200) - 0.5) * 0.1;
     col[0] *= shade; col[1] *= shade; col[2] *= shade;
@@ -137,6 +146,13 @@ function tufts(g: Ctx, land: Land, x0: number, y0: number) {
         const x = t.x * TILE, y = t.y * TILE;
         if (x < x0 - 10 || y < y0 - 12 || x > x0 + SIDE + 10 || y > y0 + SIDE + 12) continue;
         steady(x * 5 + y);
+        if (land.isle === 3) {
+            // Samphire, shells, and weed that's been left behind.
+            if (t.v < 5) for (let i = -1; i < 2; i++) pen(g, [[x + i * 3, y], [x + i * 4, y - (i ? 7 : 10)], [x + i * 4 + 2, y - (i ? 9 : 13)]], 1.6, "#4f7a6a");
+            else if (t.v < 8) { dot(g, x, y, 3, 2.4, "#2b2536"); dot(g, x, y, 2, 1.5, "#f3e3d4"); }
+            else pen(g, [[x - 9, y], [x - 3, y - 3], [x + 3, y + 1], [x + 10, y - 2]], 2.4, "#6d7a4c");
+            continue;
+        }
         if (land.isle === 2) {
             // Drifts, somebody's footprints, and grass that hasn't given up.
             if (t.v < 6) { if (t.v % 2) pen(g, [[x - 12, y], [x - 5, y - 3], [x + 3, y - 1], [x + 11, y - 4]], 1.1, "rgba(92,120,150,.55)"); }
@@ -178,6 +194,8 @@ export abstract class Painting {
     protected abstract pixel(px: number, py: number, step: number): void;
     /** Pen work on top, in world pixels. */
     protected abstract lines(g: Ctx, x0: number, y0: number): void;
+    /** Whether a square has nothing worth painting. */
+    protected skip(_x0: number, _y0: number) { return false; }
 
     private paint(c: HTMLCanvasElement, at: number) {
         const x0 = (at % this.cols) * SIDE, y0 = ((at / this.cols) | 0) * SIDE;
@@ -222,7 +240,7 @@ export abstract class Painting {
     }
 
     /** Draw what the camera sees, and paint one nearby square ahead of time. */
-    draw(camera: Camera) {
+    draw(camera: Camera, alpha = 1) {
         this.tick++;
         const { cols, rows } = this;
         const [hw, hh] = [camera.size.x / 2 / camera.zoom + 8, camera.size.y / 2 / camera.zoom + 8];
@@ -231,9 +249,9 @@ export abstract class Painting {
             clamp(Math.floor((camera.pos.y - hh - m) / SIDE), 0, rows - 1), clamp(Math.floor((camera.pos.y + hh + m) / SIDE), 0, rows - 1),
         ];
         const [x0, x1, y0, y1] = range(0);
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) drawSprite(this.square(y * cols + x).c, vec2(x * SIDE, y * SIDE), vec2(SIDE, SIDE));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (alpha > 0 && !this.skip(x * SIDE, y * SIDE)) drawSprite(this.square(y * cols + x).c, vec2(x * SIDE, y * SIDE), vec2(SIDE, SIDE), alpha < 1 ? { color: new Color(1, 1, 1, alpha) } : undefined);
         const [a0, a1, b0, b1] = range(150);
-        for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) if (!this.pool.some((q) => q.at === y * cols + x)) return void this.square(y * cols + x);
+        for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) if (!this.skip(x * SIDE, y * SIDE) && !this.pool.some((q) => q.at === y * cols + x)) return void this.square(y * cols + x);
     }
 }
 

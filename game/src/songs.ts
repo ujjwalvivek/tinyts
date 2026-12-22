@@ -37,6 +37,31 @@ export const hush = () => song({
         { wave: "triangle", volume: 0.7, notes: melody("E3 B3 G4 D3 A3 F#4 C3 G3 E4 G3 B3 D4 A2 E3 C4 G2 D3 B3 A2 E3 C4 B2 F#3 D#4", { velocity: 0.3 }) },
     ],
 });
+/** Ebb: a waltz that keeps getting its feet wet. */
+export const ebb = () => song({
+    bpm: 96, volume: 0.24, beats: 24,
+    tracks: [
+        { wave: "triangle", volume: 0.9, notes: melody("A4-2 C5 E5-2 D5 C5-2 B4 A4-3 F4-2 A4 C5-2 B4 A4-2 G#4 A4-3") },
+        { wave: "sine", volume: 0.8, notes: melody("A2 E3 C4 A2 E3 C4 E2 B2 G#3 A2 E3 C4 F2 C3 A3 D3 A3 F4 E2 B2 G#3 A2 E3 C4", { velocity: 0.32 }) },
+        { wave: "sine", volume: 0.4, notes: melody(". . . . . E6 . . . . . C6 . . . . . F6 . . . . E6 .", { velocity: 0.3 }) },
+    ],
+});
+/** The Works: pumps, and something breathing. */
+export const works = () => song({
+    bpm: 104, volume: 0.24, beats: 16,
+    tracks: [
+        { wave: "square", volume: 0.3, notes: melody("A2 . A2 A3 . A2 . G2 F2 . F2 F3 . F2 . E2 D2 . D2 D3 . D2 . E2 E2 . E2 E3 . G#2 . B2") },
+        { wave: "sine", volume: 0.9, notes: melody("E5-3 . C5-4 D5-2 . . A4-4 F5-3 . D5-4 E5-2 . . B4-4", { velocity: 0.45 }) },
+    ],
+});
+/** Everyone's still here. */
+export const homeward = () => song({
+    bpm: 80, volume: 0.26, beats: 24,
+    tracks: [
+        { wave: "triangle", volume: 0.9, notes: melody("G4-2 C5 E5-2 D5 C5-2 A4 G4-3 A4-2 C5 D5-2 E5 D5-6 G4-2 C5 E5-2 G5 F5-2 D5 E5-3 D5-2 C5 B4-2 D5 C5-6") },
+        { wave: "sine", volume: 0.8, notes: melody("C3 G3 E4 G2 D3 B3 A2 E3 C4 E3 B3 G4 F2 C3 A3 D3 A3 F4 G2 D3 B3 G2 D3 F3 C3 G3 E4 C3 G3 C4 F2 C3 A3 C3 G3 E4 D3 A3 F4 G2 D3 B3 C3 G3 E4 C3 E3 C4", { velocity: 0.3 }) },
+    ],
+});
 /** The bell house: mostly echoes. */
 export const halls = () => song({
     bpm: 66, volume: 0.24, beats: 16,

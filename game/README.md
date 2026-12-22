@@ -6,7 +6,7 @@ A top-down adventure made with TinyTS. The lighthouse has gone out, every map ha
 
 The town, its people and the story are made by hand. The island around them comes from a seed, so every new game is a different place. Add `?sea=101` to the address to play a certain one.
 
-The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 115 KB zipped.
+The game loads no image, font or sound files. The hero, the houses, the ground, the lettering, the sounds and the music are all made in code, and the whole game with the engine is about 135 KB zipped.
 
 ## Run it
 
@@ -28,11 +28,11 @@ npm run game:dev               # http://localhost:3000/game/
 | Talk, open, drink | E or Enter | A |
 | Unfold the map | M or Tab | Y |
 
-Touch screens get on-screen buttons. The game saves by itself.
+On a touch screen a stick and buttons show up, a button for each thing once you have it. Hold the phone sideways for the bigger picture. The game saves by itself.
 
 ## What's there
 
-There are three islands so far, out of four.
+There are four islands, and it takes a while to get round them all.
 
 **The meadow.** Find the oil that the slimes drank, light the town's lamps, and look for the lighthouse and Finn's father's four chests. Then go down through the old gate, into the Keeper's cellar.
 
@@ -41,6 +41,10 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 **The desert.** With the first lighthouse lit, Finn takes you to sea, over the reef, to a town called Parch. Its light runs on noon, passed from mirror to mirror across the dunes, and somebody has turned the mirrors. Things swim under the sand, and some of the chests aren't there. In the temple you turn statues to steer the light, then find a shield that bends it, which is also how you deal with a scorpion made of glass.
 
 **The snow.** The desert's light burns off the fog in the north, and there's a town in it called Hush, where everyone whispers because of the avalanches. You carry a burning stick from fire to fire before it goes out, over ponds you can't stop on, past snowmen that only move while your back is turned. Underneath it's dark. You find a lantern that breathes fire, and use it to light torches, melt doors and have a disagreement with a very large bell.
+
+**The Drowned Isle.** The last town is called Ebb, and half of it is only there half the time. The tide comes in and goes out while you play, and the sand it leaves behind is the way to the three bells. The paper in the corner says which way it's going. Below are the Keeper's waterworks, where you turn the wheels and the water goes up and down on your say, and everything you've picked up so far has a job to do. At the bottom is whoever put the lights out. What you do about that is up to you, and there are three ways it can end.
+
+![Swinging across the waterworks, then meeting Old Low in the dark](../media/game/works.webp)
 
 ![Lighting torches in the dark, then melting the Frozen Bell](../media/game/halls.webp)
 
@@ -57,6 +61,9 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 | ![Hush, with the big fire on the square](../media/game/hush.webp) | ![Skating over a pond with a burning stick, snowmen behind](../media/game/pond.webp) |
 | ![Lighting torches with the lantern](../media/game/torches.webp) | ![An ice room: once you slide, only a rock stops you](../media/game/slide.webp) |
 | ![The Frozen Bell tolls, and the shield holds](../media/game/bell.webp) | ![The snow island on the map](../media/game/snow-map.webp) |
+| ![Ebb, with its boat and its heron](../media/game/ebb.webp) | ![The tide coming in over the sand](../media/game/tide.webp) |
+| ![Crossing a raft that only reaches when the water's up](../media/game/raft.webp) | ![Old Low, and the wave it sent](../media/game/low.webp) |
+| ![Melting a way through the sea ice](../media/game/thaw.webp) | ![The Drowned Isle on the map](../media/game/ebb-map.webp) |
 | ![The lighthouse at the end of the trail](../media/game/lighthouse.webp) | ![The island on the map screen](../media/game/map.webp) |
 
 ## Find your way around the code
@@ -72,11 +79,13 @@ The rooms of the cellar are drawn by hand, and the seed decides which ones you g
 | `src/world/light.ts` | Beams of light, statues and the shield |
 | `src/world/dark.ts` | Darkness, with a hole in it for each light |
 | `src/world/sea.ts` | The sea between the islands |
+| `src/world/tide.ts` | The tide on the last island, and the line of foam it draws |
+| `src/touch.ts` | The stick and buttons for touch screens |
 | `src/world/ground.ts`, `cellar.ts` | Paint the island and the cellar, one square at a time |
 | `src/world/explore.ts` | What you've inked in so far |
 | `src/art/` | The pen, the people, the slimes, the props and the lettering |
 | `src/actors/` | The hero, the hook, the slimes, everything that bites, and the bosses |
-| `src/scenes/` | The title screen, `island.ts`, `under.ts` for dungeons and `sea.ts`. The rest are the islands and dungeons themselves, and `stage.ts` is what they all share |
+| `src/scenes/` | The title screen, `island.ts`, `under.ts` for dungeons, `sea.ts` and `ending.ts`. The rest are the islands and dungeons themselves, and `stage.ts` is what they all share |
 | `src/save.ts` | Saving, in the browser's local storage |
 
-`npm run check` in this folder makes 200 of each island and checks that you can walk to everything on each one, sails from one to the next, then makes 2000 of each dungeon and checks that each can be finished, whatever order you use the keys in.
+`npm run check` in this folder makes 50 of each island and checks that you can walk to everything on each one, sails from one to the next, then makes 500 of each dungeon and checks that each can be finished, whatever order you use the keys in. Give `checks/worlds.ts` or `checks/dungeons.ts` a number to try more.

@@ -10,6 +10,8 @@ export const BOTTLES = [
     ["\"Has anyone noticed that it only comes up on nights when we're lit? All of us? Just me? K.\""],
     ["\"If you're going to follow me, bring a coat. It gets worse before it gets drier. K.\""],
 ];
-export const ALL_BOTTLES = ["That's all four. The empties make a surprisingly good float. You can take one more hit."];
-export const NAMES = ["Harbour town", "Parch", "Hush"];
+export const ALL_BOTTLES = ["That's all four. The empties make a surprisingly good float. You can take one more hit.", "And each one has a word on the bottom, in very small writing. TRY. BLINKING. AT. IT."];
+export const NAMES = ["Harbour town", "Parch", "Hush", "Ebb"];
+export const MELT_IT = ["Hang on. You've got a lantern that breathes fire. I've got a boat made of wood. I'm sure this is fine.", "Stand at the front and press I. I'll stand at the back and not look."];
+export const LAST = ["There's an island in the middle of it. It isn't on any chart. Somebody's rubbed it out."];
 export const PACK_ICE = ["Pack ice. That's not a coastline, that's just the sea having given up.", "We'd need to set fire to the front of the boat to get through that. And I'd want to be asked nicely."];

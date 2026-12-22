@@ -12,7 +12,7 @@ import * as words from "../story/sea";
 import { VIEW } from "../ui";
 import { Chart } from "../world/explore";
 import { H, TILE, W } from "../world/land";
-import { floe, FOG, foggy, makeSea, Ocean, PACK, packed, REEF, type Sea as Plan } from "../world/sea";
+import { floe, FOG, foggy, makeSea, MELT, Ocean, PACK, packed, REEF, type Sea as Plan } from "../world/sea";
 import type { Spot } from "../world/town";
 import { Stage, type Travel } from "./stage";
 
@@ -50,7 +50,14 @@ export class Sea extends Stage {
     onEnter() { super.onEnter(); this.play(sailing()); }
 
     protected note() { this.run.place = "sea"; Object.assign(this.run.sea!, { x: this.hero.x, y: this.hero.y, chart: this.chart.pack() }); }
-    solid(x: number, y: number) { return this.plan.solid(x, y); }
+    /** Pack ice, less what's been melted. */
+    private iced(x: number, y: number, r = MELT) {
+        const m = this.run.sea!.melted ?? [];
+        if (!packed(x, y)) return false;
+        for (let i = 0; i < m.length; i += 2) if (Math.hypot(m[i] - x, m[i + 1] - y) < r) return false;
+        return true;
+    }
+    solid(x: number, y: number) { return this.plan.solid(x, y) || this.iced(x, y); }
     protected stops(x: number, y: number) { return this.solid(x, y); }
     private to = 0;
     /** The desert's light burned the fog off. */
@@ -69,6 +76,16 @@ export class Sea extends Stage {
         this.v = { x: 0, y: 0 };
         this.woke = WAKE.raft;
         this.camera.pos.set(this.hero.x * TILE, this.hero.y * TILE);
+    }
+    protected scorch(x: number, y: number) {
+        if (!this.iced(x, y, MELT * 0.7)) return;
+        const s = this.run.sea!;
+        (s.melted ??= []).push(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+        playSound(sfx.explosion({ volume: 0.18 }));
+        this.camera.shake(3);
+        this.burst(x, y, 26, ["#eef5f5", "rgba(157,192,204,0)"], 190);
+        this.scatter({ x, y }, this.art.snow.chip, 0);
+        this.scatter({ x, y }, this.art.snow.chip, 1);
     }
     private shout(key: string, lines: string[]) { if (!this.shouted[key]) { this.shouted[key] = true; this.say("Finn", lines); } }
 
@@ -99,7 +116,7 @@ export class Sea extends Stage {
         const h = this.hero, { plan } = this;
         this.near = null;
         if (actionPressed("map")) {
-            const m = new SeaMap(this.ocean, this.chart, plan, this.run.isles.length);
+            const m = new SeaMap(this.ocean, this.chart, plan, this.run.isles.length, (p) => this.iced(p.x, p.y));
             this.map = { draw: () => m.draw(this.art, h, this.clock) };
             playSound(sfx.blip({ volume: 0.2 }));
             return;
@@ -108,6 +125,7 @@ export class Sea extends Stage {
         if (this.near && !this.hook.busy && actionPressed("act")) return (this.near as { text: () => void }).text();
 
         h.safe = Math.max(0, h.safe - dt);
+        this.kindling(dt, !this.hook.busy);
         if (!this.hook.busy) {
             const stick = gamepadStick(0);
             let ix = Number(actionDown("right")) - Number(actionDown("left")) + (Math.abs(stick.x) > 0.2 ? stick.x : 0), iy = Number(actionDown("down")) - Number(actionDown("up")) + (Math.abs(stick.y) > 0.2 ? stick.y : 0);
@@ -128,7 +146,8 @@ export class Sea extends Stage {
         this.bump = Math.max(0, this.bump - dt);
         plan.bottles.forEach((b, i) => { if (!this.speech && !this.run.sea!.bottles.includes(i) && Math.hypot(b.x - h.x, b.y - h.y) < 1.2) this.fish(i); });
         if (Math.abs(h.x - REEF) < 11 && Math.hypot(this.v.x, this.v.y) > 1) this.shout("reef", words.REEF);
-        if (packed(h.x - 2.2, h.y - 2.2)) this.shout("ice", words.PACK_ICE);
+        if (packed(h.x - 2.2, h.y - 2.2)) { if (this.run.lantern) this.shout("melt", words.MELT_IT); else this.shout("ice", words.PACK_ICE); }
+        if (this.run.sea!.melted && Math.hypot(h.x - 23, h.y - 11) < 15) this.shout("last", words.LAST);
         if (!this.clear && h.y < FOG + 1.5) { this.v.y = 4; h.y = Math.max(h.y, FOG + 0.6); if (this.shouted.fog) { if (this.clock > 20) this.shout("fog2", words.THICK); } else this.shout("fog", words.FOG); }
 
         const speed = Math.hypot(this.v.x, this.v.y);
@@ -160,7 +179,7 @@ export class Sea extends Stage {
         // Pack ice, each piece bobbing a little.
         for (let j = Math.floor((cy - 300) / TILE / PACK.step); j * PACK.step * TILE < cy + 300; j++) for (let i = Math.floor((cx - 510) / TILE / PACK.step); i * PACK.step * TILE < cx + 510; i++) {
             const { x, y, k, size, lean } = floe(i, j);
-            if (packed(x, y) && x > 0.5 && y > 0.5) put(sea.floes[k % 3], x * TILE, y * TILE + Math.sin(clock * 1.2 + k) * 1.5, { alpha: soft(x, y), scale: size, angle: lean + Math.sin(clock * 0.7 + k * 2) * 0.04, flip: k % 2 === 0 });
+            if (this.iced(x, y, MELT + 0.35) && x > 0.5 && y > 0.5) put(sea.floes[k % 3], x * TILE, y * TILE + Math.sin(clock * 1.2 + k) * 1.5, { alpha: soft(x, y), scale: size, angle: lean + Math.sin(clock * 0.7 + k * 2) * 0.04, flip: k % 2 === 0 });
         }
         // Waves everywhere there's open water, from a fixed scatter.
         for (let j = Math.floor((cy - 290) / 74); j * 74 < cy + 290; j++) for (let i = Math.floor((cx - 500) / 96); i * 96 < cx + 500; i++) {
@@ -173,7 +192,7 @@ export class Sea extends Stage {
         const stand = (p: Spot, s: Sprite, o: object = {}) => { if (seen(p)) list.push({ y: p.y, draw: () => put(s, p.x * TILE, p.y * TILE, { alpha: soft(p.x, p.y), ...o }) }); };
         for (const r of plan.rocks) stand({ x: r.x, y: r.y + 0.2 }, r.v === 3 ? sea.berg : sea.rocks[r.v], { scale: r.size });
         for (const m of plan.masts) stand({ x: m.x, y: m.y + 0.2 }, sea.mast, { angle: Math.sin(clock + m.y) * 0.03 });
-        plan.lands.forEach((l, i) => { const c = plan.docks[i]; const a = { x: c.x + (l.lighthouse.x - l.town.x - l.plan.boat.x) / 4.2, y: c.y + (l.lighthouse.y - l.town.y - l.plan.boat.y) / 4.2 }; stand(a, props.lighthouses[this.run.isles[i]?.stage === 4 ? 1 : 0], { scale: 0.42 }); });
+        plan.lands.forEach((l, i) => { const c = plan.docks[i]; const a = { x: c.x + (l.lighthouse.x - l.town.x - l.plan.boat.x) / 4.2, y: c.y + (l.lighthouse.y - l.town.y - l.plan.boat.y) / 4.2 }; stand(a, props.lighthouses[this.run.isles[i]?.stage === 4 && this.run.end !== "dark" ? 1 : 0], { scale: 0.42 }); });
         plan.docks.forEach((d) => stand({ x: d.x, y: d.y - 0.4 }, sea.flag));
         plan.bottles.forEach((b, i) => { if (!this.run.sea!.bottles.includes(i)) stand({ x: b.x, y: b.y + Math.sin(clock * 2 + i) * 0.08 }, sea.bottle, { angle: Math.sin(clock * 1.7 + i) * 0.25 }); });
         for (const s of this.foes) if (seen(s)) list.push({ y: s.y, draw: () => s.draw(props.shadow, soft(s.x, s.y), clock) });
@@ -189,6 +208,8 @@ export class Sea extends Stage {
             put(art.moves[this.hook.busy ? "throw" : "idle"][f][0], x + s * 20, y + 8 - up, { scale: 0.56, flip: h.dir === "left" });
             if (h.dir !== "up") this.hook.draw(h);
         } });
+        this.tongue(list);
+        for (const s of this.scraps) list.push({ y: s.y, draw: () => put(s.s, s.x * TILE, s.y * TILE - s.z, { angle: s.vx + s.t * 6, alpha: clamp((1.1 - s.t) * 3, 0, 1) }) });
         list.sort((a, b) => a.y - b.y);
         for (const o of list) o.draw();
         renderParticles();
@@ -206,7 +227,7 @@ export class Sea extends Stage {
 /** The whole sea on one page. */
 class SeaMap {
     private c = document.createElement("canvas");
-    constructor(ocean: Ocean, chart: Chart, private plan: Plan, private known: number) {
+    constructor(ocean: Ocean, chart: Chart, private plan: Plan, private known: number, private iced: (p: Spot) => boolean) {
         const step = 6, im = ocean.small(step);
         chart.mask(im, step);
         this.c.width = im.width; this.c.height = im.height;
@@ -218,7 +239,7 @@ class SeaMap {
         const h = 486, w = (h * W) / H, x0 = 480 - w / 2 + 60, y0 = 30, k = h / H;
         drawSprite(this.c, vec2(x0, y0), vec2(w, h));
         for (const r of this.plan.rocks) if (this.seen(r) && r.y < H - 5) put(r.v === 3 ? sea.berg : sea.rocks[r.v], x0 + r.x * k, y0 + r.y * k, { scale: 0.24 });
-        for (let j = 0; j < 18; j++) for (let i = 0; i < 30; i++) { const f = floe(i, j); if (f.k % 3 && packed(f.x, f.y) && this.seen(f)) put(sea.floes[f.k % 3], x0 + f.x * k, y0 + f.y * k, { scale: 0.2 * f.size, angle: f.lean }); }
+        for (let j = 0; j < 18; j++) for (let i = 0; i < 30; i++) { const f = floe(i, j); if (f.k % 3 && this.iced(f) && this.seen(f)) put(sea.floes[f.k % 3], x0 + f.x * k, y0 + f.y * k, { scale: 0.2 * f.size, angle: f.lean }); }
         for (const m of this.plan.masts) if (this.seen(m)) put(sea.mast, x0 + m.x * k, y0 + m.y * k, { scale: 0.36 });
         this.plan.docks.forEach((d, i) => { if (i < this.known) ui.small.draw(words.NAMES[i], x0 + d.x * k, y0 + d.y * k + 8, INK, "center"); });
         put(props.mark, x0 + hero.x * k, y0 + hero.y * k - 3 - Math.abs(Math.sin(clock * 4)) * 5);

@@ -161,6 +161,7 @@ export const FOLK: Record<string, Look> = {
     nell: { coat: "#a5586a", hair: "#8c4b35", skin: "#eec39c", style: "bun", scarf: "#e8e0c8", apron: true },
     pike: { coat: "#51607e", hair: "#d8d4cc", skin: "#c99a74", style: "muffs", scarf: "#8d6a96" },
     bo: { coat: "#e0a13c", hair: "#3a3044", skin: "#a8714c", style: "hood", scarf: "#c8402f" },
+    kay: { coat: "#e0b84a", hair: "#b9b4ac", skin: "#d9a87c", style: "messy", scarf: "#4d8088", stick: true },
     odile: { coat: "#5f7fa8", hair: "#3a3044", skin: "#8d5f48", style: "neat", apron: true },
 };
 
