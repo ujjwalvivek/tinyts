@@ -1,6 +1,6 @@
 # TinyTS Quick Reference
 
-A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functions, classes, and types are grouped by subsystem.
+A cheat sheet of the TinyTS API, grouped by subsystem. For how it works inside, read [How TinyTS Works](ENGINE.md).
 
 ## Table of Contents
 
@@ -8,11 +8,13 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
   - [Engine](#engine)
   - [Input](#input)
   - [Text Input](#text-input)
-  - [Math & Vectors](#math--vectors)
+  - [Math and Vectors](#math-and-vectors)
   - [Assets](#assets)
   - [ECS (Entity Component System)](#ecs-entity-component-system)
   - [Timer](#timer)
-  - [Easing & Tweens](#easing--tweens)
+  - [Scenes](#scenes)
+  - [Plugins and Debug Overlay](#plugins-and-debug-overlay)
+  - [Easing and Tweens](#easing-and-tweens)
 - [Rendering Module](#rendering-module)
   - [Renderer 2D](#renderer-2d)
   - [Color](#color)
@@ -20,7 +22,7 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
   - [Sprite Animation](#sprite-animation)
   - [Procedural Textures](#procedural-textures)
 - [Audio Module](#audio-module)
-  - [Audio Manager & Synth](#audio-manager--synth)
+  - [Audio Manager and Synth](#audio-manager-and-synth)
   - [Music Sequencer](#music-sequencer)
   - [Ready-made Music](#ready-made-music)
   - [Audio Presets](#audio-presets)
@@ -32,7 +34,7 @@ A comprehensive cheat sheet of the TinyTS 2D game engine API. All public functio
   - [Level Generators](#level-generators)
   - [Verlet Physics](#verlet-physics)
   - [Spatial Grid](#spatial-grid)
-- [FX & Particle Presets](#fx--particle-presets)
+- [FX and Particle Presets](#fx-and-particle-presets)
 
 ## Core Module
 
@@ -81,7 +83,7 @@ Defined in [input.ts](src/core/input.ts)
   Checks if a keyboard key was pressed during the current frame.
 - **`keyReleased(code: string): boolean`**
   Checks if a keyboard key was released during the current frame.
-- **`mousePos(): Vec2`**
+- **`mousePos(): { x: number, y: number }`**
   Returns the current mouse position in logical game coordinates.
 - **`mouseDown(button?: number): boolean`**
   Checks if a mouse button is held down (0 for left, 1 for middle, 2 for right).
@@ -92,20 +94,20 @@ Defined in [input.ts](src/core/input.ts)
 - **`mouseWheel(): number`**
   Returns the mouse scroll wheel vertical delta.
 - **`bindAction(name: string, keys: string | string[]): void`**
-  Maps a logical action name to one or more keyboard, mouse, or gamepad codes.
+  Maps an action name to one or more codes: keyboard codes (`"KeyA"`, `"Space"`), mouse buttons (`"Mouse0"` is left) or gamepad buttons (`"Gamepad0"`).
 - **`actionDown(name: string): boolean`**
   Checks if any key bound to the action is currently held down.
 - **`actionPressed(name: string): boolean`**
   Checks if any key bound to the action was pressed this frame.
 - **`actionReleased(name: string): boolean`**
   Checks if any key bound to the action was released this frame.
-- **`gamepadIsDown(button: number, gamepadIndex?: number): boolean`**
-  Checks if a specific gamepad button is held down.
-- **`gamepadStick(stick: number, gamepadIndex?: number): Vec2`**
-  Returns the 2D direction vector of an analog stick (0 for left stick, 1 for right stick).
+- **`gamepadIsDown(button: number): boolean`**
+  Checks if a button is held on the active gamepad (the last one that had input).
+- **`gamepadStick(stick: number): { x: number, y: number }`**
+  Returns the direction of an analog stick on the active gamepad (0 for left, 1 for right).
 - **`isTouchActive(): boolean`**
   Checks if a touch interaction is active.
-- **`touchPos(): Vec2`**
+- **`touchPos(): { x: number, y: number }`**
   Returns the active touch coordinates in logical game space.
 - **`setTouchMappedToMouse(enabled: boolean): void`**
   Enables or disables mapping primary touch coordinates to `mousePos()` and primary touch press/release to left mouse button state.
@@ -126,21 +128,27 @@ Defined in [input.ts](src/core/input.ts)
 
 Defined in [textInput.ts](src/core/textInput.ts)
 
-- **`startTextInput(initialText?: string): void`**
-  Activates capturing text input via keyboard, showing any virtual keyboard if available.
-- **`stopTextInput(): string`**
-  Deactivates text capturing and returns the accumulated string.
-- **`getTextInput(): TextInputState`**
-  Retrieves the current text input status: `{ text: string, active: boolean }`.
-- **`processTextInput(e: KeyboardEvent): void`**
-  Applies character entries, backspaces, or exits text capturing upon Enter or Escape keys.
+- **`startTextInput(initial?: string, onChange?: (value: string) => void): TextInputState`**
+  Starts a text field and returns its live state: `{ value: string, cursor: number, active: boolean }`. You draw it yourself with `drawText`.
+- **`processTextInput(e: KeyboardEvent): boolean`**
+  Feeds a key event to the field: typing, Backspace, Delete, arrows, Home, End and paste. Enter ends the field. Returns `true` if the event was used. Call it from your own `keydown` listener.
+- **`getTextInput(): TextInputState | null`**
+  The active field, or `null`.
+- **`stopTextInput(): void`**
+  Ends the field. Keep the state from `startTextInput` if you need the final `value`.
 
-### Math & Vectors
+```js
+const field = startTextInput("player");
+window.addEventListener("keydown", (e) => processTextInput(e));
+// render(): drawText(field.value, vec2(20, 20), { color: "#fff" });
+```
+
+### Math and Vectors
 
 Defined in [math.ts](src/core/math.ts)
 
 - **`Vec2`** (Class)
-  Vector representation for positions, sizes, and velocities:
+  Vector for positions, sizes and velocities. Methods that return `this` change the vector in place; call `clone()` first to keep the original:
   - `constructor(x?: number, y?: number)`
   - `set(x: number, y: number): this`
   - `copy(v: Vec2): this`
@@ -163,14 +171,14 @@ Defined in [math.ts](src/core/math.ts)
   Convenience helper to instantiate a new `Vec2` object.
 - **`rect(x: number, y: number, w: number, h: number): Rect`**
   Creates an object representing a 2D bounding rectangle.
-- **`clamp(v: number, min: number, max: number): number`**
+- **`clamp(value: number, min: number, max: number): number`**
   Clamps a numerical value within bounds.
 - **`lerp(a: number, b: number, t: number): number`**
   Linearly interpolates between two numbers.
 - **`mapRange(v: number, inMin: number, inMax: number, outMin: number, outMax: number): number`**
   Maps a value from one range to another.
-- **`rand(min?: number, max?: number): number`**
-  Generates a pseudo-random float between min (default 0) and max (default 1).
+- **`rand(min: number, max: number): number`**
+  Random float from min up to max.
 - **`randInt(min: number, max: number): number`**
   Generates a pseudo-random integer in the range [min, max].
 - **`choose<T>(arr: T[]): T`**
@@ -186,7 +194,7 @@ Defined in [assets.ts](src/core/assets.ts)
   Loads an image from a URL and caches it.
 - **`loadText(url: string): Promise<string>`**
   Loads plain text from a URL.
-- **`loadJson(url: string): Promise<any>`**
+- **`loadJson<T>(url: string): Promise<T>`**
   Loads and parses a JSON file from a URL.
 - **`loadAssets(manifest: AssetManifest): Promise<AssetBundle>`**
   Batches requests to load multiple resources (images, sounds, files) at once.
@@ -196,14 +204,14 @@ Defined in [assets.ts](src/core/assets.ts)
 Defined in [ecs.ts](src/core/ecs.ts)
 
 - **`Registry`** (Class)
-  - `createEntity(): Entity` - Spawns a new entity ID. IDs count up and are never reused, so an ID kept after its entity is destroyed never points at a newer one.
+  - `createEntity(): number` - Spawns a new entity ID. IDs count up and are never reused, so an ID kept after its entity is destroyed never points at a newer one.
   - `isAlive(entity: Entity): boolean` - False once the entity has been destroyed.
   - `destroyEntity(entity: Entity): void` - Destroys an entity and all its attached components.
-  - `addComponent<T>(entity: Entity, componentClass: ComponentClass<T>, instance: T): T` - Attaches a component instance to an entity.
+  - `addComponent<T>(entity: Entity, componentClass: ComponentClass<T>, component: T): T` - Attaches a component instance to an entity.
   - `getComponent<T>(entity: Entity, componentClass: ComponentClass<T>): T | undefined` - Fetches component instance.
   - `hasComponent(entity: Entity, componentClass: ComponentClass<any>): boolean` - Checks for component presence.
   - `removeComponent(entity: Entity, componentClass: ComponentClass<any>): void` - Removes a component.
-  - `view(...componentClasses: ComponentClass<any>[]): Entity[]` - Finds all entities containing all matching components. Also takes `{ with, without }`. Returns the same array until a matching entity changes.
+  - `view(...componentClasses: ComponentClass<any>[]): number[]` - Finds all entities containing all matching components. Also takes `{ with, without }`. Returns the same array until a matching entity changes.
   - `obtain<T>(componentClass, ...args): T` - Reuses a removed component if its class has `init()` or `reset()` (called with `args`), otherwise creates a new one.
   - `clear(): void` - Purges all entities and components.
 - **`Parent`** (Component Class)
@@ -216,19 +224,62 @@ Defined in [ecs.ts](src/core/ecs.ts)
 Defined in [timer.ts](src/core/timer.ts)
 
 - **`Timer`** (Class)
-  Robust countdown/elapsed timer:
-  - `constructor(duration?: number, config?: { paused?: boolean, loop?: boolean })`
-  - `update(dt: number): void`
-  - `start(): void`
-  - `pause(): void`
-  - `resume(): void`
-  - `reset(): void`
-  - `isDone(): boolean`
-  - `progress(): number`
-  - `remaining(): number`
-  - `elapsedMs(): number`
+  A stopwatch. It counts by itself from when it's made, so there is nothing to update:
+  - `constructor(useEngineTime?: boolean)` - Engine time by default, which stops when the game does; pass `false` for real time.
+  - `elapsed(): number` / `elapsedMs(): number` - Time since the start, in seconds or milliseconds.
+  - `done(duration: number): boolean` - True once `duration` seconds have passed.
+  - `progress(duration: number): number` - From 0 to 1.
+  - `remaining(duration: number): number` - Seconds left, never below 0.
+  - `reset(): void` - Back to zero, and running.
+  - `pause(): void` / `resume(): void` / `isPaused(): boolean`
 
-### Easing & Tweens
+```js
+const cooldown = new Timer();
+// update(): fire at most twice a second
+if (keyDown("Space") && cooldown.done(0.5)) {
+    fire();
+    cooldown.reset();
+}
+```
+
+### Scenes
+
+Defined in [scene.ts](src/core/scene.ts)
+
+- **`Scene`** (Class)
+  Extend it and override what you need: `onEnter()`, `onExit()`, `update(dt)` and `render()`. The constructor takes a name.
+- **`SceneManager`** (Class)
+  A stack of scenes. Only the top one updates.
+  - `constructor(config?: { renderMode?: "top" | "stack" })` - `"stack"` also draws the scenes underneath, for a pause menu over the game.
+  - `push(scene: Scene): void` / `pop(): Scene | undefined` / `replace(scene: Scene): void` / `clear(): void`
+  - `update(dt: number): void` / `render(): void` - Call both from your game loop.
+  - `current` is the top scene and `depth` is how many there are.
+
+```js
+class Pause extends Scene {
+    update() { if (keyPressed("Escape")) scenes.pop(); }
+    render() { drawText("PAUSED", vec2(240, 135), { align: "center", color: "#fff" }); }
+}
+const scenes = new SceneManager({ renderMode: "stack" });
+scenes.push(new Game("game"));   // your own Scene
+scenes.push(new Pause("pause")); // the game stays visible underneath
+```
+
+### Plugins and Debug Overlay
+
+Defined in [engine.ts](src/core/engine.ts) and [debugOverlayPlugin.ts](src/plugins/debugOverlayPlugin.ts)
+
+- **`EnginePlugin`**
+  An object with a `name` and any of `init(engine)`, `update(engine, dt)`, `render(engine, alpha)` and `destroy(engine)`. Add it with `getActiveEngine().registerPlugin(plugin)`.
+- **`DebugOverlayPlugin`** (Class)
+  Frame times, draw calls and particle counts on screen. F1 shows and hides it.
+
+```js
+const engine = engineStart({ /* ... */ });
+engine.registerPlugin(new DebugOverlayPlugin());
+```
+
+### Easing and Tweens
 
 Defined in [easing.ts](src/core/easing.ts)
 
@@ -259,12 +310,12 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Draws a filled circle.
 - **`drawCircleOutline(pos: Vec2, radius: number, color: string | Color, thickness?: number): void`**
   Draws a hollow border circle.
-- **`drawSprite(image: HTMLImageElement | HTMLCanvasElement, pos: Vec2, size: Vec2, options?: SpriteOptions): void`**
+- **`drawSprite(image: CanvasImageSource, pos: Vec2, size?: Vec2, options?: SpriteOptions): void`**
   Draws an image or sprite region. Supports source framing (`sourceX`, `sourceY`, `sourceWidth`, `sourceHeight`), `angle` rotation in radians, scale flipping (`flipX`, `flipY`), and rendering `color` tint overrides.
 - **`refreshTexture(image: CanvasImageSource): void`**
   Call after drawing into a canvas you also draw as a sprite (a health bar, a minimap), so WebGL2 and WebGPU upload it again; they keep the first upload otherwise. Canvas2D always draws the canvas as it is.
 - **`drawText(text: string, pos: Vec2, options?: TextOptions): void`**
-  Draws typographic text. Options specify `size`, `font`, `color`, `align` (left/center/right), `baseline`, `outlineColor`, and `outlineThickness`. When `TextOptions.font` is omitted, TinyTS uses the bundled TinyTS font.
+  Draws text. Options: `size`, `font`, `color`, `align` (left/center/right) and `baseline`. When `TextOptions.font` is omitted, TinyTS uses the bundled TinyTS font.
 - **`setRenderTransform(pos: Vec2, zoom: number): void`**
   Transforms drawing operations into world/camera space.
 - **`resetRenderTransform(): void`**
@@ -273,10 +324,14 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Creates an offscreen canvas rendering target.
 - **`bindFrameBuffer(fb: FrameBuffer | null): void`**
   Binds a framebuffer as the active drawing destination (pass `null` to return to screen).
-- **`drawFrameBuffer(fb: FrameBuffer, pos: Vec2, size: Vec2): void`**
+- **`drawFrameBuffer(fb: FrameBuffer, x: number, y: number, w: number, h: number): void`**
   Draws the contents of a framebuffer to the screen.
 - **`onGpuRestored(callback: (info: { rendererChanged: boolean }) => void): () => void`**
   Runs `callback` after the renderer recovers from a lost GPU. Textures and text come back on their own, but framebuffer contents don't: redraw anything you drew into a framebuffer only once. `rendererChanged` is true when WebGPU handed over to another renderer, so make your framebuffers again. Returns a function that removes the callback.
+- **`getActiveRenderer(): Renderer | null`**
+  The running renderer; its `type` tells you which one it is.
+- **`getContext(): unknown`**
+  The raw canvas context, for drawing the engine doesn't cover: a `CanvasRenderingContext2D` when Canvas2D is running.
 - **`getRendererStats(): RendererStats`**
   Returns per-frame renderer instrumentation counters for the active renderer.
 - **`setBlendMode(mode: 'normal' | 'add'): void`**
@@ -346,7 +401,7 @@ Defined in [types.ts](src/render/types.ts)
 Defined in [color.ts](src/render/color.ts)
 
 - **`Color`** (Class)
-  Encapsulates red, green, blue, and alpha fractional values (0 to 1):
+  Red, green, blue and alpha from 0 to 1. `copy`, `lerp`, `darken` and `lighten` change the colour in place; call `clone()` first to keep the original:
   - `constructor(r?: number, g?: number, b?: number, a?: number)`
   - `copy(c: Color): this`
   - `clone(): Color`
@@ -355,8 +410,8 @@ Defined in [color.ts](src/render/color.ts)
   - `lerp(c: Color, t: number): this`
   - `darken(amount: number): this`
   - `lighten(amount: number): this`
-  - `static fromHex(hex: string): Color`
-  - `static fromHSL(h: number, s: number, l: number, a?: number): Color`
+  - `static fromHex(hex: string): Color` - Also takes `rgb()`, `hsl()` and CSS colour names.
+  - `static fromHSL(h: number, s: number, l: number, a?: number): Color` - Hue 0 to 360, saturation and lightness 0 to 1.
 - **`rgb(r: number, g: number, b: number, a?: number): Color`**
   Helper mapping integer inputs [0, 255] to a Color object.
 - **`hsl(h: number, s: number, l: number, a?: number): Color`**
@@ -371,8 +426,9 @@ Defined in [camera.ts](src/render/camera.ts)
 - **`createCamera(config?: CameraConfig): Camera`**
   Instantiates a camera to handle viewport panning, zooming, and screenshakes.
 - **`Camera`** (Class)
-  - `follow(target: Vec2, options?: { deadZone?: Vec2, speed?: number, lookahead?: number }): void` - Configures smooth viewport interpolation to track a moving target.
-  - `shake(intensity: number): void` - Starts screen shaking.
+  - `follow(target: Vec2, options?: { deadZone?: Vec2, lookahead?: Vec2, speed?: number }): void` - Tracks a moving target smoothly. `stopFollow()` ends it.
+  - `shake(intensity: number): void` - Shakes the screen by up to `intensity` pixels for 0.25 s.
+  - `update(dt: number): void` - Advances follow and shake and keeps the camera in its bounds. Call it every update.
   - `apply(): void` - Enforces camera translation/scaling on the renderer.
   - `end(): void` - Restores default screen space coordinates.
   - `worldToScreen(worldPos: Vec2): Vec2` - Converts world to screen coordinates.
@@ -401,21 +457,33 @@ const walk = new SpriteAnimation({ frameWidth: 16, frameHeight: 16, frames: [1, 
 
 Defined in [procedural.ts](src/render/procedural.ts)
 
-Helpers for generating HTML Canvas elements dynamically at runtime to avoid asset file loading overhead:
+Draw textures in code instead of loading files. The [Texture Maker](https://tinyts.ujjwalvivek.com/examples/texture-maker/) example writes this code for you:
 
-- **`createTexture(width: number, height: number, drawFn: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement`**
+```js
+const coin = createTexture((ctx) => {
+    drawProceduralCircle(ctx, 8, 8, 7, "#a8641e");
+    drawProceduralCircle(ctx, 8, 8, 6, "#f0b732");
+}, undefined, 16);
+// render(): drawSprite(coin, vec2(40, 40), vec2(16, 16));
+```
+
+- **`createTexture(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, key?: string, size?: number): HTMLCanvasElement`**
+  Makes a square canvas (`size` defaults to 32) and draws into it. With a `key`, later calls with the same key return the same canvas.
+- **`clearTextureCache(): void`**
+  Forgets the textures cached by `key`.
+- **`assets.make*Texture()`**: ready-made textures for prototypes: `Player`, `Enemy`, `Ground`, `Wall`, `Coin`, `Heart`, `Spike`, `Ladder`, `Checkpoint`, `Stone`, `Sand`, `Snow`, `Water`, `Tree` and `UI`, as in `assets.makePlayerTexture()`.
 - **`drawProceduralRect`, `drawProceduralCircle`, `drawProceduralLine`, `drawProceduralPolygon`, `drawProceduralArc`, `drawProceduralEllipse`, `drawProceduralBezierCurve`, `drawProceduralText`, `drawProceduralGradientRect`, `drawProceduralGridPattern`, `drawProceduralRoundedRect`, `drawProceduralRegularPolygon`, `drawProceduralStar`, `drawProceduralRing`, `drawProceduralSector`, `drawProceduralCapsule`, `drawProceduralQuadraticCurve`**
 
 ## Audio Module
 
-### Audio Manager & Synth
+### Audio Manager and Synth
 
 Defined in [audio.ts](src/audio/audio.ts)
 
 - **`unlockAudio(): void`**
   Resumes the browser AudioContext on user interaction to satisfy security policies.
-- **`setMasterVolume(v: number): void`**
-  Adjusts the output node volume (0 to 1).
+- **`setMasterVolume(volume: number): void`** / **`getMasterVolume(): number`**
+  The overall volume, 0 to 1.
 - **`playSound(params: SynthOptions): AudioHandle`**
   Synthesizes game sounds procedurally on the fly using a sound definition object:
   - `wave`: oscillator waveform type (`'sine'`, `'square'`, `'triangle'`, `'sawtooth'`, `'noise'`)
@@ -427,10 +495,10 @@ Defined in [audio.ts](src/audio/audio.ts)
   - `delay`: seconds to wait on the audio clock before it starts (default 0)
 - **`loadAudio(url: string): Promise<AudioClip>`**
   Downloads and decodes an audio asset into an AudioBuffer.
-- **`playLoadedAudio(clip: AudioClip, options?: PlayOptions): AudioHandle`**
+- **`playLoadedAudio(buffer: AudioBuffer | AudioClip, options?: PlayOptions): AudioHandle`**
   Plays a decoded audio asset.
 - **`playSoundAt(params: SynthOptions, worldPos: Vec2, listenerPos: Vec2, falloff?: number): AudioHandle`**
-  Calculates distance attenuation and stereo panning relative to a listener to play spatialized SFX.
+  Pans the sound by its side of the listener and fades it to silence at `falloff` units away (default 300).
 - **`stopAll(): void`**
   Immediately stops all active sound channels.
 - **`stopSoundsWithTag(tag: string): void`**
@@ -446,7 +514,7 @@ Defined in [audio.ts](src/audio/audio.ts)
   A named list of timed notes: `new Pattern(name, notes, bars = 1, beatsPerBar = 4)`. Each note is `{ beat, note, duration, velocity?, slide? }`, with `note` a MIDI number.
 - **`Sequencer`** (Class)
   Plays patterns on synth tracks:
-  - `constructor(bpm = 120)`; `loop` (default `true`), `bpm`, `playing`, `currentBeat`
+  - `constructor(bpm?: number)` (default 120); `loop` (default `true`), `bpm`, `playing`, `currentBeat`
   - `addPattern(pattern: Pattern): void`
   - `addTrack({ pattern, wave?, volume?, pan?, pitchOffset? }): void`
   - `play(): void` / `stop(): void`
@@ -479,14 +547,13 @@ music.victory().play();   // a jingle plays once and stops
 
 Defined in [audioPresets.ts](src/plugins/audioPresets.ts)
 
-Accessible via `sfx.*` namespace. Returns standard configurations that can be passed to `playSound`:
-- **`sfx.laser(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.explosion(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.coin(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.jump(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.hurt(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.powerup(overrides?: Partial<SynthOptions>): SynthOptions`**
-- **`sfx.click(overrides?: Partial<SynthOptions>): SynthOptions`**
+Accessible via `sfx.*` namespace. Each returns settings for `playSound`:
+
+- `sfx.jump`, `sfx.land`, `sfx.dash`, `sfx.bounce`, `sfx.teleport`
+- `sfx.laser`, `sfx.hit`, `sfx.explosion`, `sfx.death`, `sfx.enemyDeath`
+- `sfx.coin`, `sfx.powerup`, `sfx.alarm`, `sfx.blip`, `sfx.menuAccept`, `sfx.menuCancel`
+
+Each takes optional overrides: `playSound(sfx.jump({ volume: 0.3 }))`.
 
 ## Physics Module
 
@@ -500,50 +567,51 @@ Defined in [aabb.ts](src/physics/aabb.ts)
   Tests if two AABBs intersect.
 - **`aabbOverlapResult(a: AABB, b: AABB): OverlapResult | null`**
   Calculates the minimum translation vector required to separate two overlapping AABBs.
-- **`pointInRect(p: Vec2, r: AABB): boolean`**
+- **`pointInRect(point: Vec2, r: AABB): boolean`**
   Checks if a point is contained inside an AABB.
-- **`aabbExpand(box: AABB, margin: Vec2): AABB`**
-  Expands an AABB outward by margins.
-- **`aabbCenter(box: AABB): Vec2`**
+- **`aabbExpand(r: AABB, amount: number): AABB`**
+  Grows an AABB by `amount` on every side.
+- **`aabbCenter(r: AABB): Vec2`**
   Returns the center coordinates of an AABB.
-- **`moveAABB(body: AABB, velocity: Vec2, colliders: ColliderEntry[], dt: number): MoveResult`**
-  Performs robust swept-AABB collision detection and separation against static or dynamic colliders.
-- **`sweepAABB(box: AABB, velocity: Vec2, target: AABB): SweepResult`**
-  Sweeps an AABB along a velocity path against a target bounding box to determine impact time.
+- **`moveAABB(body: AABB, velocity: Vec2, colliders: (AABB | ColliderEntry)[], dt: number, bodyLayer?: number, ccdSubsteps?: number): MoveResult`**
+  Moves a box and stops it at the colliders. Returns `{ pos, velocity, hit, normal, colliderIndex }`. Raise `ccdSubsteps` for very fast bodies.
+- **`sweepAABB(body: AABB, velocity: Vec2, target: AABB, dt: number): SweepResult | null`**
+  When a moving box first hits a target this step: `{ t, normal }` with `t` from 0 to 1, or `null` if it misses.
 
 ### Tilemap
 
 Defined in [tilemap.ts](src/physics/tilemap.ts)
 
-- **`createTilemap(width: number, height: number, tileSize: number, tileDefs: TileDef[]): TileMap`**
+- **`createTilemap(width: number, height: number, tileSize: number, spriteDefs: TileDef[], initialValue?: number): TileMap`**
   Creates a grid-based map structure.
-- **`tilemapFromGrid(tiles: number[][], tileSize: number, tileDefs: TileDef[]): TileMap`**
+- **`tilemapFromGrid(tiles: number[][], tileSize: number, spriteDefs: TileDef[]): TileMap`**
   Creates a tilemap around an existing grid, such as a generator's `tiles`.
-- **`tilemapFromString(mapStr: string, legend: Record<string, Partial<TileDef> & { spawn?: string }>, tileSize?: number): TileMap`**
+- **`tilemapFromString(text: string, legend: Record<string, Partial<TileDef> & { spawn?: string }>, tileSize?: number): TileMap`**
   Loads a tilemap directly from an ascii layout string.
-- **`moveTilemap(body: AABB, velocity: Vec2, map: TileMap, dt: number): MoveResult`**
+- **`moveTilemap(body: AABB, velocity: Vec2, tilemap: TileMap, dt: number, bodyLayer?: number): MoveResult`**
   Swept collision resolver for moving AABB boxes against solid map tiles.
-- **`TileMap`** (Class)
-  - `isSolid(tx: number, ty: number): boolean` - Checks if tile coordinates contain a solid block.
-  - `isSolidAABB(box: AABB): boolean` - Tests overlap between an AABB and solid tiles.
-  - `worldToTile(worldPos: Vec2): Vec2` - Converts world position to grid indices.
+- **`TileMap`** (Interface)
+  - `tiles: number[][]` - The grid, as `tiles[y][x]`. Change it at any time.
+  - `isSolid(x: number, y: number, layer?: number): boolean` - Checks if tile coordinates contain a solid block.
+  - `isSolidAABB(aabb: AABB, layer?: number): boolean` - Tests overlap between an AABB and solid tiles.
+  - `worldToTile(wx: number, wy: number): { x: number, y: number }` - Converts world position to grid indices.
   - `tileToWorld(tx: number, ty: number): Vec2` - Converts grid index to world position (top-left).
-  - `getSpawn(name: string, index?: number): Vec2 | undefined` - Locates the world center of spawn points.
+  - `getSpawn(name: string, index?: number): Vec2 | null` - World position of a spawn point from a `tilemapFromString` map.
   - `render(offsetX?: number, offsetY?: number, camera?: Camera): void` - Draws each tile's `image` (or its `color` when it has none). Give `image` an array for variants; each cell keeps the same pick. Pass your camera to draw only the tiles it can see.
 
 ### Tilemap Helpers
 
 Defined in [tilemapHelpers.ts](src/physics/tilemapHelpers.ts)
 
-- **`fillTiles(map: TileMap, tx: number, ty: number, tw: number, th: number, tileIndex: number): void`**
+- **`fillTiles(map: TileMap, x: number, y: number, w: number, h: number, sprite: number): void`**
   Fills a rectangular section of tiles.
-- **`drawLineTiles(map: TileMap, x0: number, y0: number, x1: number, y1: number, tileIndex: number): void`**
+- **`drawLineTiles(map: TileMap, x0: number, y0: number, x1: number, y1: number, sprite: number): void`**
   Draws a grid line using Bresenham's algorithm.
-- **`drawCircleTiles(map: TileMap, cx: number, cy: number, radius: number, tileIndex: number): void`**
+- **`drawCircleTiles(map: TileMap, cx: number, cy: number, radius: number, sprite: number): void`**
   Draws a filled circular region on the map.
-- **`stampTiles(map: TileMap, destX: number, destY: number, stamp: number[][]): void`**
+- **`stampTiles(map: TileMap, destX: number, destY: number, source: number[][]): void`**
   Copies a 2D grid layout matrix onto the map.
-- **`stampTilemap(destMap: TileMap, destX: number, destY: number, srcMap: TileMap, srcX?: number, srcY?: number, srcW?: number, srcH?: number): void`**
+- **`stampTilemap(map: TileMap, destX: number, destY: number, source: TileMap, srcX?: number, srcY?: number, srcW?: number, srcH?: number): void`**
   Copies a rectangular region from one map onto another.
 
 ### Noise
@@ -569,42 +637,44 @@ const map = tilemapFromGrid(level.tiles, 16, [
 ]);
 ```
 
-- **`generateCaves(width, height, { seed?, spots?, fill?, steps? })`**
+- **`generateCaves(width: number, height: number, opts?: { seed?, spots?, fill?, steps? }): GeneratedLevel`**
   Top-down caves; only the largest open area is kept. Start and exit sit at opposite ends.
-- **`generateDungeon(width, height, { seed?, spots?, rooms?, minRoom?, maxRoom? })`**
+- **`generateDungeon(width: number, height: number, opts?: { seed?, spots?, rooms?, minRoom?, maxRoom? }): GeneratedLevel`**
   Top-down rooms joined by corridors; also returns `rooms`. Start in the first room, exit in the farthest.
-- **`generatePlatformer(width, height, { seed?, spots?, maxGap?, maxStep? })`**
+- **`generatePlatformer(width: number, height: number, opts?: { seed?, spots?, maxGap?, maxStep? }): GeneratedLevel`**
   Side-view level, left to right: ground with gaps of at most `maxGap` tiles (default 3), steps of at most `maxStep` (default 2), and one-way platforms. Start and exit stand on ground.
 
 ### Verlet Physics
 
 Defined in [verlet.ts](src/physics/verlet.ts)
 
-- **`createVerletPoint(pos: Vec2, pinned?: boolean): VerletPoint`**
+- **`createVerletPoint(x: number, y: number, pinned?: boolean): VerletPoint`**
   Instantiates a particle point.
-- **`createVerletStick(p1: VerletPoint, p2: VerletPoint, restLength?: number): VerletStick`**
-  Creates a constraint stick linking two points.
-- **`createVerletRope(start: Vec2, end: Vec2, pointCount: number, pinStart?: boolean, pinEnd?: boolean): VerletRope`**
-  Generates a linear chain of verlet points and sticks.
-- **`verletIntegrate(points: VerletPoint[], gravity: Vec2, friction: number, dt: number): void`**
-  Integrates motion equations for all points under gravity forces.
+- **`createVerletStick(a: VerletPoint, b: VerletPoint, length?: number): VerletStick`**
+  Links two points. `length` defaults to the distance between them now.
+- **`createVerletRope(x: number, y: number, segments: number, segmentLength: number, startPinned?: boolean): VerletRope`**
+  Makes a chain of `points` and `sticks` from (x, y). The first point is pinned by default; set `rope.points.at(-1).pinned = true` to pin the other end.
+- **`verletIntegrate(point: VerletPoint, gravity: Vec2, dt: number): void`**
+  Applies gravity to one point and moves it.
 - **`verletSolveStick(stick: VerletStick): void`**
   Resolves stretching stick constraint forces.
-- **`updateVerletRope(rope: VerletRope, gravity: Vec2, friction: number, iterations: number, dt: number): void`**
-  Updates rope nodes positions and solves stick constraints over multiple relaxation iterations.
+- **`updateVerletRope(rope: VerletRope, gravity: Vec2, substeps: number, iterations: number, dt: number): void`**
+  Advances a rope one step. More `iterations` make it stiffer.
 
 ### Spatial Grid
 
 Defined in [spatialGrid.ts](src/physics/spatialGrid.ts)
 
-- **`createSpatialGrid<T>(cellSize: number): SpatialGrid<T>`**
-  Creates a hashing map grid for rapid spatial/proximity queries.
-- **`SpatialGrid`** (Class)
-  - `insert(id: T, box: AABB): void` - Registers an item inside the overlapping grid cells.
-  - `query(box: AABB): T[]` - Retrieves all unique item IDs residing in overlapping grid cells.
-  - `clear(): void` - Empties all grid buckets.
+- **`createSpatialGrid(cellSize: number): SpatialGrid`**
+  A grid for finding what's near something without checking every pair. Clear it and insert everything again each update.
+- **`SpatialGrid`** (Interface)
+  - `insert(id: number, aabb: AABB): void` - Adds an id to every cell its box touches.
+  - `query(aabb: AABB): Set<number>` - Ids in the cells the box touches. They are near, not always overlapping, so check with `aabbOverlap`.
+  - `queryAll(): Set<number>` - Every id in the grid.
+  - `queryInto(aabb: AABB, result: Set<number>): Set<number>` - Like `query`, but fills a set you reuse.
+  - `clear(): void` - Empties the grid.
 
-## FX & Particle Presets
+## FX and Particle Presets
 
 Defined in [particlePresets.ts](src/plugins/particlePresets.ts)
 
@@ -622,3 +692,12 @@ const torch = ps.addEmitter(fx.fire({ pos: vec2(40, 200) })); // torch.stop() to
 The engine moves particles every step and draws them at the end of the frame, so nothing more is needed. Call `renderParticles()` yourself to draw them somewhere else, such as inside your camera or under your HUD, and the engine then skips its own draw. Calling `updateParticles(dt)` yourself is still fine: they're never moved twice in one step.
 
 Emitter options worth knowing: `shape: 'glow'` draws a soft light (pair with `additive: true` for fire and magic), `shape: 'streak'` draws a line along the velocity, and `area: vec2(w, h)` spawns anywhere in a box around `pos`. Particles look the same on Canvas2D, WebGL2 and WebGPU.
+
+For a quick burst without an emitter:
+
+- **`emitParticles(params: EmitParams): void`**
+  Spawns `count` particles at `pos`. Also takes `life`, `speed`, `size`, `sizeEnd` and `angle` as `[min, max]`, `color` as `[start, end]`, plus `gravity`, `damping`, `additive` and `sprite`.
+- **`updateParticles(dt: number): void`** / **`renderParticles(): void`**
+  Optional, as described above.
+- **`getActiveParticleCount(): number`** / **`clearParticles(): void`**
+  How many are alive, and remove them all.

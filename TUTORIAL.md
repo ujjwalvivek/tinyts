@@ -7,14 +7,14 @@
 ## Table of Contents
 
 1. [Project Setup](#1-project-setup)
-2. [Game Constants & State](#2-game-constants--state)
+2. [Game Constants and State](#2-game-constants-and-state)
 3. [The Camera](#3-the-camera)
-4. [Paddle & Ball](#4-paddle--ball)
+4. [Paddle and Ball](#4-paddle-and-ball)
 5. [Bricks](#5-bricks)
 6. [Audio Setup](#6-audio-setup)
-7. [Particles & Juice](#7-particles--juice)
-8. [The Game Loop - Update](#8-the-game-loop--update)
-9. [The Game Loop - Render](#9-the-game-loop--render)
+7. [Particles and Juice](#7-particles-and-juice)
+8. [The Game Loop: Update](#8-the-game-loop-update)
+9. [The Game Loop: Render](#9-the-game-loop-render)
 10. [Wiring It Together](#10-wiring-it-together)
 
 ## 1. Project Setup
@@ -49,9 +49,9 @@ Create an HTML file anywhere that can reach the TinyTS distribution build. Load 
 </html>
 ```
 
-TinyTS injects a `<canvas>` into the DOM. We'll grab it at the end and append it to `#canvas-container` so we can control layout ourselves.
+TinyTS makes the `<canvas>` for you. In the last step we pass `#canvas-container` as `parent`, and the canvas fits itself to it.
 
-## 2. Game Constants & State
+## 2. Game Constants and State
 
 Define the world size and all mutable game state in one place. This keeps the logic readable and makes resetting the game trivial.
 
@@ -96,7 +96,7 @@ Call `camera.apply()` before drawing game objects and `camera.end()` after. Ever
 
 > **Key detail:** `camera.update(dt)` must be called every frame in your `update()` function to advance shake decay and follow interpolation.
 
-## 4. Paddle & Ball
+## 4. Paddle and Ball
 
 ### Paddle Movement
 
@@ -124,7 +124,7 @@ if (mp.x > 0 && mp.x < W && mp.y > 0 && mp.y < H) {
 }
 ```
 
-### Paddle Squash & Stretch
+### Paddle Squash and Stretch
 
 Track the previous frame's paddle position to compute velocity, then apply a scale transform. This creates the "juicy" feel of the paddle squashing when the ball hits and stretching when it moves quickly.
 
@@ -274,7 +274,7 @@ The breakout example uses different synth patches for:
 - Death (noise burst)
 - Win (sweeping sawtooth)
 
-## 7. Particles & Juice
+## 7. Particles and Juice
 
 TinyTS includes a particle system accessible via `emitParticles()` / `updateParticles()` / `renderParticles()`. The engine updates and draws particles on its own; this tutorial calls `updateParticles(dt)` and `renderParticles()` itself to control where they're drawn (inside the camera, under the HUD), which is optional.
 
@@ -320,7 +320,7 @@ Call `camera.shake(intensity, duration?)` to add visceral feedback on every impa
 
 ```js
 camera.shake(4); // paddle bounce
-camera.shake(8, 0.14); // brick break
+camera.shake(8); // brick break
 camera.shake(12); // death
 ```
 
@@ -377,7 +377,7 @@ for (const t of ballTrail) {
 
 ---
 
-## 8. The Game Loop - Update
+## 8. The Game Loop: Update
 
 The `update(dt)` callback receives a **delta time** in seconds. All movement, collision, timers, and particle updates go here. The engine uses a fixed-timestep accumulator internally, so `dt` is stable and frame-rate independent.
 
@@ -434,7 +434,7 @@ const engine = engineStart({
 
 The full implementation in [`examples/breakout/index.html`](https://github.com/ujjwalvivek/tinyts/blob/main/examples/breakout/index.html) runs through each of these steps in order. The structure is deliberately flat.
 
-## 9. The Game Loop - Render
+## 9. The Game Loop: Render
 
 The `render()` callback runs after update every frame. All drawing commands go here.
 
@@ -557,5 +557,5 @@ The full, working example lives at [`examples/breakout/index.html`](https://gith
 - Add power-ups (wider paddle, multi-ball, fireball)
 - Add a persistent high-score table using `localStorage`
 - Add screen-shake intensity slider (respect player preference)
-- Check the [Interactive Examples Browser](https://tinyts.ujjwalvivek.com/documents/EXAMPLES) to explore all demos
+- Check the [Interactive Examples Browser](https://tinyts.ujjwalvivek.com/examples/) to explore all demos
 - Browse the [API Reference](https://tinyts.ujjwalvivek.com/documents/REFERENCE) for all available functions

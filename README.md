@@ -2,33 +2,32 @@
 
 [![API Quick Reference](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=docs&leftText=Reference&rightText=CHEATSHEET)](https://tinyts.ujjwalvivek.com/documents/REFERENCE)
 [![Examples Browser](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=game&leftText=Examples&rightText=DEMO)](https://tinyts.ujjwalvivek.com/examples)
-[![Engine API](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=typescript&leftText=ENGINE&rightText=API)](https://tinyts.ujjwalvivek.com)
+[![API docs](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=typescript&leftText=ENGINE&rightText=API)](https://tinyts.ujjwalvivek.com)
 [![NPM](https://echopoint.ujjwalvivek.com/svg/badges/npm?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=npm&package=tinyts)](https://www.npmjs.com/package/@ujjwalvivek/tinyts)
 
-<img src="https://cdn.ujjwalvivek.com/showcase/tinyts-untitled.gif" alt="Engine API" />
+A small 2D game engine for the browser, written in TypeScript. It draws with WebGPU, WebGL2 or Canvas2D, whichever the browser has, and it has no runtime dependencies.
 
-A tiny, fast, TypeScript-first 2D web game engine.
+[![Untitled, a game made with TinyTS](https://cdn.ujjwalvivek.com/showcase/tinyts-untitled.gif)](https://tinyts.ujjwalvivek.com/game/)
 
-**~49 KB gzipped** with all three renderers (~160 KB minified), **~34 KB gzipped** for the Canvas2D-only core - zero runtime dependencies.
-Lightweight. Performant. Reliable.
+[Play the demo game](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
 
-## Quick Start
+## Quick start
 
-### Minimal Boilerplate
+### One HTML file
 
-Load the pre-bundled global build directly via a `<script>` tag.
-All engine exports are automatically mapped to the browser's global namespace:
+Save this as `index.html` and open it. Nothing to install or build:
 
 ```html
 <!DOCTYPE html>
 <html lang="en">
     <head>
-        ...
+        <meta charset="UTF-8" />
+        <title>My TinyTS Game</title>
     </head>
-    <body>
-        <script src="dist/tinyts.js"></script>
+    <body style="margin: 0; background: #11111b">
+        <script src="https://unpkg.com/@ujjwalvivek/tinyts@0.3"></script>
         <script>
-            const pos = vec2(100, 100);
+            const pos = vec2(232, 127);
 
             engineStart({
                 size: { width: 480, height: 270 },
@@ -37,12 +36,13 @@ All engine exports are automatically mapped to the browser's global namespace:
                 update(dt) {
                     if (keyDown("KeyD")) pos.x += 120 * dt;
                     if (keyDown("KeyA")) pos.x -= 120 * dt;
+                    if (keyPressed("Space")) playSound(sfx.jump());
                 },
 
                 render() {
-                    clear(Color.fromHSL(235, 0.45, 0.05));
+                    clear("#11111b");
                     drawRect(pos, vec2(16, 16), "#e94560");
-                    drawText("USE A/D TO MOVE", vec2(240, 30), {
+                    drawText("A/D: MOVE  SPACE: SOUND", vec2(240, 30), {
                         color: "#fff",
                         align: "center",
                         size: 16,
@@ -54,119 +54,62 @@ All engine exports are automatically mapped to the browser's global namespace:
 </html>
 ```
 
-### Modern ES Module Import
+The script build puts every function on the page as a global. The npm package doesn't.
 
-Install via npm and import components into your build system:
+### With npm
+
+```bash
+npm create vite@latest my-game -- --template vanilla-ts
+cd my-game
+npm install @ujjwalvivek/tinyts
+```
+
+Replace `src/main.ts` with this, then run `npm run dev`:
 
 ```ts
-import { engineStart, vec2, clear, drawRect, Color } from "@ujjwalvivek/tinyts";
+import { engineStart, vec2, clear, drawRect, keyDown } from "@ujjwalvivek/tinyts";
+
+const pos = vec2(232, 127);
 
 engineStart({
-    size: { width: 640, height: 360 },
+    size: { width: 480, height: 270 },
+    pixelated: true,
+    update(dt) {
+        if (keyDown("ArrowRight")) pos.x += 120 * dt;
+        if (keyDown("ArrowLeft")) pos.x -= 120 * dt;
+    },
     render() {
-        clear("#08080f");
-        drawRect(vec2(320, 180), vec2(32, 32), "#f0c040");
+        clear("#11111b");
+        drawRect(pos, vec2(16, 16), "#89b4fa");
     },
 });
 ```
 
-### 3. Scaffolding a TinyTS Game with Vite & TypeScript
+The canvas fills the window. To put it inside an element instead, pass `parent: document.getElementById("app")!` and give that element a size.
 
-Follow these steps to scaffold a project from scratch:
+## Learn it
 
-1. **Initialize your project**:
+- [Breakout tutorial](TUTORIAL.md): build a whole game, step by step.
+- [Quick reference](REFERENCE.md): every subsystem on one page.
+- [How TinyTS works](ENGINE.md): the loop, renderers, text, input, audio and ECS from the inside.
+- [API docs](https://tinyts.ujjwalvivek.com): generated from the source.
 
-    ```bash
-    npm create vite@latest my-tinyts-game -- --template vanilla-ts
-    cd my-tinyts-game
-    npm install @ujjwalvivek/tinyts
-    ```
+## What's in it
 
-2. **Configure your files**:
-
-    Update `src/main.ts` with this setup template:
-
-    ```ts
-    import { engineStart, vec2, clear, drawRect, keyDown } from "@ujjwalvivek/tinyts";
-
-    const pos = vec2(100, 100);
-
-    engineStart({
-        size: { width: 480, height: 270 },
-        pixelated: true,
-        // Put the canvas in #app and fit it to that element.
-        parent: document.getElementById("app")!,
-        update(dt) {
-            // Input tracking
-            if (keyDown("KeyD") || keyDown("ArrowRight")) pos.x += 120 * dt;
-            if (keyDown("KeyA") || keyDown("ArrowLeft")) pos.x -= 120 * dt;
-        },
-        render() {
-            clear("#11111b"); // Clear background
-            drawRect(pos, vec2(16, 16), "#89b4fa"); // Draw player
-        },
-    });
-    ```
-
-    Update `index.html`:
-
-    ```html
-    <!DOCTYPE html>
-    <html lang="en">
-        <head>
-            <meta charset="UTF-8" />
-            <title>My TinyTS Game</title>
-            <style>
-                body {
-                    margin: 0;
-                    padding: 0;
-                    background: #1e1e2e;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    width: 100vw;
-                    height: 100vh;
-                    overflow: hidden;
-                }
-                #app {
-                    width: 100%;
-                    height: 100%;
-                }
-            </style>
-        </head>
-        <body>
-            <div id="app"></div>
-            <script type="module" src="/src/main.ts"></script>
-        </body>
-    </html>
-    ```
-
-3. **Run the development server**:
-
-    ```bash
-    npm run dev
-    ```
-
-## Engine Highlights
-
-For how the loop, renderers, text, input, audio and ECS work inside, read [How TinyTS Works](ENGINE.md), also on the [docs site](https://tinyts.ujjwalvivek.com/documents/ENGINE).
-
-| Category             | Description                                                                 |
-| -------------------- | --------------------------------------------------------------------------- |
-| Overall Architecture | One active engine at a time, global helpers bound to it, clean modules      |
-| Game Loop            | Fixed-timestep with accumulator, alpha interpolation, frame clamping        |
-| Rendering            | Unified interface, WebGPU → WebGL2 → Canvas2D, pick your own mix           |
-| Input                | Bitmask state tracking, action mapping, gamepad, touch, keyboard and mouse  |
-| Audio                | Full ADSR synth, voice stealing, groups, spatial audio, sequencer, ready-made songs |
-| Physics              | Swept AABB, tilemap collision, spatial grid, verlet                         |
-| Tilemaps & levels    | ASCII or grid maps, image tiles with variants, cave/dungeon/platformer generators, seeded `createRng` |
-| ECS                  | View caching, component pooling, hierarchy, serialization, event hooks      |
-| Particles            | Pooling, glow/streak/rect/sprite shapes, additive blending on every renderer, spawn areas, `fx` presets |
-| API Ergonomics       | Dead-simple global helpers _plus_ full OOP access for power users           |
+| Part | What it does |
+| ---- | ------------ |
+| Game loop | Fixed timestep with interpolation. `engineStop()` cleans up, so you can start again on the same page |
+| Drawing | Shapes, sprites, text with a built-in font, cameras, framebuffers, post-processing |
+| Input | Keyboard, mouse, touch, gamepad, on-screen controls, named actions |
+| Audio | Synth sound effects, audio files, a sequencer, volume groups, positional sound |
+| Particles | Emitters, bursts and ready-made `fx` effects, the same on every renderer |
+| Physics | Swept box collision, tilemap collision, a spatial grid, ropes |
+| Tilemaps and levels | Maps from text or grids, image tiles, seeded cave, dungeon and platformer generators |
+| Structure | Scenes, an entity component system (ECS), tweens, timers, plugins, a debug overlay |
 
 ### Made in code, ready to use
 
-Nothing in these needs an asset file. Each one makes something you can copy straight into a game:
+None of these need an asset file. Each one makes something you can copy into a game:
 
 | Tool | What you get |
 | ---- | ------------ |
@@ -177,7 +120,9 @@ Nothing in these needs an asset file. Each one makes something you can copy stra
 | [Level Generator](https://tinyts.ujjwalvivek.com/examples/tilemap-patterns/) | A playable dungeon, cave or platformer level from one call |
 | [Sound Lab](https://tinyts.ujjwalvivek.com/examples/sound-lab/) and [Sequencer Lab](https://tinyts.ujjwalvivek.com/examples/sequencer-lab/) | A `playSound({...})` line, or one of 7 ready-made songs (`music.adventure().play()`) as code |
 
-### Which renderer do I get?
+## Pick a renderer
+
+By default TinyTS tries WebGPU, then WebGL2, then Canvas2D. Import `core` and add only the renderers you want to ship less:
 
 | Import                                                   | Tried in order                 | Size (gzip) |
 | -------------------------------------------------------- | ------------------------------ | ----------- |
@@ -186,97 +131,38 @@ Nothing in these needs an asset file. Each one makes something you can copy stra
 | `@ujjwalvivek/tinyts` with `webgl: false`                | Canvas2D                       | ~49 KB      |
 | `@ujjwalvivek/tinyts/core`                               | Canvas2D                       | ~34 KB      |
 | `core` + `renderers: [webgl2Renderer]`                   | WebGL2 → Canvas2D              | ~42 KB      |
-| `core` + `renderers: [webgpuRenderer]`                   | WebGPU → Canvas2D              | ~43 KB      |
+| `core` + `renderers: [webgpuRenderer]`                   | WebGPU → Canvas2D              | ~44 KB      |
 | `core` + `renderers: [webgpuRenderer, webgl2Renderer]`   | WebGPU → WebGL2 → Canvas2D     | ~49 KB      |
 
-The flags only pick from what's already in the bundle, so they don't change its size; the `core` import is how you ship less. `getActiveEngine().renderer.type` tells you which one is running.
+```ts
+import { engineStart } from "@ujjwalvivek/tinyts/core";
+import { webgl2Renderer } from "@ujjwalvivek/tinyts/webgl2";
 
-TinyTS implements a highly disciplined engine design thats fun to work with:
-
-- **Zero memory leaks on restart** - `engineStop()` truly dismantles everything.
-- **Embeddable** - the ES module build adds nothing to the host page's globals (the `<script>` build copies every export onto `globalThis`).
-- **Quad batching** - 8192-quad batch buffer with pre-built index buffer
-- **Renderer chain** - tries WebGPU (instanced rendering and a texture atlas), then WebGL2, then Canvas2D. Import `@ujjwalvivek/tinyts/core` and pick renderers to ship less
-- **State-cached uniforms** - texture, shape, and shape params are tracked to avoid redundant GL calls
-- **GPU-batched lines** - `drawLine()` renders through the GPU batch as transformed quads
-- **GPU text** - text is drawn from a glyph atlas inside the batch, so it layers with sprites
-- **Sprite batching** - rotated/flipped sprites are pre-transformed on CPU and batched, avoiding per-sprite draw calls
-- **Renderer stats** - `getRendererStats()` and the debug overlay expose draw calls, batch flushes, switches and quads
-- **Default font** - the MIT-licensed TinyTS font is embedded in the bundle, so there's no extra file to load
-- **View caching** with reactive `updateEntityInCaches` on add/remove
-- **Component pooling** via `obtain()` with `init()`/`reset()` hooks
-- **Entity free list** for ID recycling
-- **Serialization** via `registerComponentType` / `serialize` / `deserialize`
-- **Event hooks** via `onAdded` / `onRemoved` with unsubscribe handles
-- Voice pool with configurable max voices and voice stealing (oldest non-looping first)
-- Audio groups (sfx, music, ambient) with per-group volume
-- Spatial audio via `playSoundAt` with distance falloff and stereo panning
-- `Sequencer` for pattern-based music with MIDI-to-frequency conversion; playing sequencers move forward on their own
-- `music.*`: four loops (adventure, dungeon, battle, menu), three jingles (victory, gameOver, levelUp), and `music.melody("E4 G4 C5-2")` / `music.song({...})` to write your own
-- Clip caching and `AudioClip` abstraction
-
-## Development & Build
-
-```bash
-# Ensure Node.js is installed
-
-# Clone the repository
-git clone https://github.com/ujjwalvivek/tinyts.git
-cd tinyts
-npm install        # Install package dependencies
-npm run check      # Typecheck, run ES module / CJS builds, and execute tests
-npm run docs       # Generate the API Documentation site locally
-npm run serve      # Start a local HTTP utility server to test examples
+engineStart({ size: { width: 480, height: 270 }, renderers: [webgl2Renderer] });
 ```
 
-## Is This Reliable?
+`getActiveEngine()?.renderer.type` tells you which one is running. The [Benchmark](https://tinyts.ujjwalvivek.com/examples/benchmark/) example compares them on your machine.
 
-### Does It "Just Work"?
+## Good to know
 
-| Scenario                                                | Reliable?                                      |
-| ------------------------------------------------------- | ---------------------------------------------- |
-| Drop a `<script>` tag, call `engineStart()`, draw stuff | ✅ Yes                                         |
-| Use as ES module with bundler                           | ✅ Yes                                         |
-| Pixel art games with integer scaling                    | ✅ Yes                                         |
-| Smooth HD games with fractional scaling                 | ✅ Yes                                         |
-| Start/stop/restart engine multiple times                | ✅ Yes, zero leaks                             |
-| Mobile browser with touch                               | ✅ Yes, on-screen touch controls work          |
-| Gamepad support                                         | ✅ Yes, with deadzone                          |
-| WebGPU/WebGL2 not available                             | ✅ Yes, auto-falls back to Canvas2D            |
-| Mix Canvas2D calls with engine rendering                | ✅ Yes, `getContext()` exposes the raw context on Canvas2D |
+- Browsers without WebGPU or WebGL2 fall back to Canvas2D. Post-processing needs WebGPU or WebGL2.
+- Browsers keep sound off until the player clicks or presses a key.
+- One engine runs at a time, and functions like `drawRect` and `keyDown` act on it.
+- TypeScript works with `moduleResolution` set to `bundler`, `nodenext` or `node16`.
+- Maths, ECS, physics and level generation also run in Node, for tests. Drawing needs a browser.
 
-### Runs Everywhere?
+## Development
 
-| Platform                      | Support                                                    |
-| ----------------------------- | ---------------------------------------------------------- |
-| Chrome / Edge (desktop)       | ✅ Full WebGL2 + Canvas2D                                  |
-| Firefox (desktop)             | ✅ Full WebGL2 + Canvas2D                                  |
-| Safari 15+ (desktop)          | ✅ WebGL2 + Canvas2D                                       |
-| Chrome / Firefox (Android)    | ✅ WebGL2 + Canvas2D + Touch                               |
-| Safari (iOS 15+)              | ✅ WebGL2 + Canvas2D + Touch                               |
-| Older browsers without WebGL2 | ✅ Canvas2D fallback                                       |
-| Node.js (SSR / testing)       | ✅ Headless (math, ECS, physics work; rendering needs DOM) |
+```bash
+git clone https://github.com/ujjwalvivek/tinyts.git
+cd tinyts
+npm install
+npm run check      # type check, build everything, run the tests
+npm run serve      # serve the docs and examples at localhost:8000 (build first)
+```
 
-### Max Performance Out of the Box?
-
-| Optimization                                              | Present? |
-| --------------------------------------------------------- | -------- |
-| WebGL2 quad batching (single draw call per texture + shape) | ✅       |
-| High-Performance WebGPU backend (instanced rendering + texture atlas) | ✅       |
-| Pre-allocated batch Float32Array (no per-frame alloc)     | ✅       |
-| Pre-built static index buffer                             | ✅       |
-| GPU-batched lines                                         | ✅       |
-| Texture caching                                           | ✅       |
-| State-cached uniforms (avoid redundant GL calls)          | ✅       |
-| Renderer instrumentation counters                         | ✅       |
-| Object pooling (particles, ECS components)                | ✅       |
-| SDF shapes (no per-circle geometry)                       | ✅       |
-| `imageSmoothingEnabled = false` for pixel art             | ✅       |
-| Framerate-independent damping (`Math.pow(damp, dt * 60)`) | ✅       |
-| Spatial grid for broad-phase collision                    | ✅       |
+`npm run preview` rebuilds the docs and the demo game and serves the whole site. Run `npm install` in `game/` first.
 
 ## License
 
-MIT License.
-
-`TinyTS` - Designed with zero bloat, maximum performance, and straightforward readability.
+MIT

@@ -115,7 +115,7 @@ Gamepads are polled once per frame. One pad is read at a time: the engine stays 
 
 ## 9. Audio
 
-Sounds are either synthesised with the Web Audio API (`playSound`, with oscillators and noise, so nothing is downloaded) or played from loaded clips (`playAudio`). Every playing sound is a `Voice` with its own gain envelope (attack, decay, sustain, release), and voices route through named groups to a master gain.
+Sounds are either synthesised with the Web Audio API (`playSound`, with oscillators and noise, so nothing is downloaded) or played from loaded clips (`playLoadedAudio`). Every playing sound is a `Voice` with its own gain envelope (attack, decay, sustain, release), and voices route through named groups to a master gain.
 
 At most 32 voices play at once. A voice leaves the list as soon as it stops; when a new one would go over the limit, the oldest voice that isn't looping is stopped. `playSoundAt` pans by horizontal offset from the listener and fades linearly to silence at the falloff distance (default 300).
 
@@ -123,7 +123,7 @@ At most 32 voices play at once. A voice leaves the list as soon as it stops; whe
 
 Entities are numbers; components are class instances stored per component type.
 
-- **Ids:** a removed entity's id goes on a free list and is reused.
+- **Ids:** ids count up and are never reused, so an id kept after its entity is destroyed never points at a newer one.
 - **Views:** `view(A, B)` or `view({ with, without })` returns the matching entities. The first call builds the result and caches it under a key made from the component types. After that, adding or removing a component updates only the cached views that include it, and a view rebuilds its array only when it was marked dirty.
 - **Pooling:** `obtain()` reuses component objects from a pool per type, calling their `init()` (or else `reset()`) with the new arguments.
 
@@ -152,10 +152,10 @@ Minified and gzipped with esbuild (level 9), exporting the whole API from each e
 
 | Build                      | Minified | Gzipped |
 | -------------------------- | -------- | ------- |
-| Default (all renderers)    | 160 KB   | 48.6 KB |
-| `core` (Canvas2D only)     | 102 KB   | 34.0 KB |
-| `core` + WebGL2            | 131 KB   | 41.7 KB |
-| `core` + WebGPU            | 134 KB   | 43.0 KB |
+| Default (all renderers)    | 163 KB   | 49.3 KB |
+| `core` (Canvas2D only)     | 104 KB   | 34.5 KB |
+| `core` + WebGL2            | 132 KB   | 42.2 KB |
+| `core` + WebGPU            | 137 KB   | 43.7 KB |
 
 ### Draw calls per frame
 
@@ -175,8 +175,4 @@ WebGL2's count is driven by how often a scene alternates between shapes and text
 
 ### Frame time
 
-Frame time depends on the GPU, the browser and the display, so it has to be measured on real machines. To measure, open an example, let it run for ten seconds and read `getActiveEngine().stats.frameMs`, or use the browser's performance panel.
-
-| Machine | Browser | Example | Canvas2D | WebGL2 | WebGPU |
-| ------- | ------- | ------- | -------- | ------ | ------ |
-| _to be measured_ | | stress | | | |
+Frame time depends on the GPU, the browser and the display, so measure it on your own machine. The [Benchmark](https://tinyts.ujjwalvivek.com/examples/benchmark/) example runs six set scenes on every renderer your browser has, shows frame time, engine time and draw calls, and gives you the results as a Markdown table.
