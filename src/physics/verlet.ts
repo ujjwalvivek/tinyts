@@ -1,4 +1,4 @@
-import { Vec2 } from "../core/math";
+import { Vec2 } from "../core/math.js";
 
 // ─── Verlet integration ─────────────────────────────────────────────────────
 //  Minimal verlet-physics module for chains, ropes, vines, and soft-ish

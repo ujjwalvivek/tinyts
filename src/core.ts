@@ -14,8 +14,8 @@ export {
     rand,
     randInt,
     choose,
-} from "./core/math";
-export type { Rect } from "./core/math";
+} from "./core/math.js";
+export type { Rect } from "./core/math.js";
 
 export {
     Engine,
@@ -27,13 +27,13 @@ export {
     frameCount,
     time,
     alpha,
-} from "./core/engine";
+} from "./core/engine.js";
 export type {
     EngineConfig,
     EngineStats,
     ScaleMode,
     EnginePlugin,
-} from "./core/engine";
+} from "./core/engine.js";
 
 export {
     keyDown,
@@ -55,13 +55,13 @@ export {
     setTouchMappedToMouse,
     addTouchControls,
     removeTouchControls,
-} from "./core/input";
-export { InputManager } from "./core/input";
+} from "./core/input.js";
+export { InputManager } from "./core/input.js";
 export type {
     TouchControlButtonConfig,
     TouchControlsConfig,
     TouchControlsVisibility,
-} from "./core/input";
+} from "./core/input.js";
 
 export {
     clear,
@@ -83,12 +83,12 @@ export {
     getRendererStats,
     setBlendMode,
     createRenderer,
-} from "./render/renderer2d";
-export { onGpuRestored } from "./render/gpuEvents";
-export type { GpuRestoredInfo } from "./render/gpuEvents";
-export { SpriteAnimation } from "./render/spriteAnimation";
-export type { SpriteAnimationConfig } from "./render/spriteAnimation";
-export type { FrameBuffer, RendererStats, Renderer, RendererBackend, SpriteOptions, TextOptions, BlendMode } from "./render/types";
+} from "./render/renderer2d.js";
+export { onGpuRestored } from "./render/gpuEvents.js";
+export type { GpuRestoredInfo } from "./render/gpuEvents.js";
+export { SpriteAnimation } from "./render/spriteAnimation.js";
+export type { SpriteAnimationConfig } from "./render/spriteAnimation.js";
+export type { FrameBuffer, RendererStats, Renderer, RendererBackend, SpriteOptions, TextOptions, BlendMode } from "./render/types.js";
 export type {
     PostProcessingConfig,
     BloomConfig,
@@ -96,7 +96,7 @@ export type {
     VignetteConfig,
     GrainConfig,
     AtmosphereConfig,
-} from "./render/types";
+} from "./render/types.js";
 
 export {
     Color,
@@ -111,10 +111,10 @@ export {
     CYAN,
     MAGENTA,
     TRANSPARENT,
-} from "./render/color";
+} from "./render/color.js";
 
-export { loadImage, loadText, loadJson, loadAssets } from "./core/assets";
-export type { AssetManifest, AssetBundle } from "./core/assets";
+export { loadImage, loadText, loadJson, loadAssets } from "./core/assets.js";
+export type { AssetManifest, AssetBundle } from "./core/assets.js";
 
 export {
     aabb,
@@ -125,22 +125,22 @@ export {
     sweepAABB,
     aabbExpand,
     aabbCenter,
-} from "./physics/aabb";
+} from "./physics/aabb.js";
 export type {
     AABB,
     OverlapResult,
     MoveResult,
     SweepResult,
     ColliderEntry,
-} from "./physics/aabb";
+} from "./physics/aabb.js";
 
 export {
     tilemapFromString,
     createTilemap,
     tilemapFromGrid,
     moveTilemap,
-} from "./physics/tilemap";
-export type { TileDef, TileMap } from "./physics/tilemap";
+} from "./physics/tilemap.js";
+export type { TileDef, TileMap } from "./physics/tilemap.js";
 
 export {
     fillTiles,
@@ -148,15 +148,15 @@ export {
     drawCircleTiles,
     stampTiles,
     stampTilemap,
-} from "./physics/tilemapHelpers";
+} from "./physics/tilemapHelpers.js";
 
-export { noise2D, fractalNoise2D } from "./physics/noise";
+export { noise2D, fractalNoise2D } from "./physics/noise.js";
 
 export {
     generateCaves,
     generateDungeon,
     generatePlatformer,
-} from "./physics/generate";
+} from "./physics/generate.js";
 export type {
     GeneratedLevel,
     GenerateOptions,
@@ -165,10 +165,10 @@ export type {
     PlatformerOptions,
     GridPoint,
     GridRoom,
-} from "./physics/generate";
+} from "./physics/generate.js";
 
-export { createRng } from "./core/random";
-export type { Rng } from "./core/random";
+export { createRng } from "./core/random.js";
+export type { Rng } from "./core/random.js";
 
 export {
     createVerletPoint,
@@ -177,18 +177,18 @@ export {
     verletIntegrate,
     verletSolveStick,
     updateVerletRope,
-} from "./physics/verlet";
-export type { VerletPoint, VerletStick, VerletRope } from "./physics/verlet";
+} from "./physics/verlet.js";
+export type { VerletPoint, VerletStick, VerletRope } from "./physics/verlet.js";
 
-export { createSpatialGrid } from "./physics/spatialGrid";
-export type { SpatialGrid } from "./physics/spatialGrid";
-export { CanvasManager } from "./core/canvas";
-export type { CanvasOptions, CanvasResizeListener } from "./core/canvas";
+export { createSpatialGrid } from "./physics/spatialGrid.js";
+export type { SpatialGrid } from "./physics/spatialGrid.js";
+export { CanvasManager } from "./core/canvas.js";
+export type { CanvasOptions, CanvasResizeListener } from "./core/canvas.js";
 
 export {
     Camera, createCamera
-} from "./render/camera";
-export type { CameraConfig } from "./render/camera";
+} from "./render/camera.js";
+export type { CameraConfig } from "./render/camera.js";
 export {
     initAudio,
     unlockAudio,
@@ -205,9 +205,9 @@ export {
     AudioClip,
     AudioHandle,
     getAudioManager,
-} from "./audio/audio";
-export { Sequencer, Pattern, midiToFreq, updateSequencers } from "./audio/audio";
-export { Voice } from "./audio/audio";
+} from "./audio/audio.js";
+export { Sequencer, Pattern, midiToFreq, updateSequencers } from "./audio/audio.js";
+export { Voice } from "./audio/audio.js";
 export type {
     SoundParams,
     SynthOptions,
@@ -215,7 +215,7 @@ export type {
     WaveType,
     TimedNote,
     TrackDef,
-} from "./audio/audio";
+} from "./audio/audio.js";
 
 export {
     emitParticles,
@@ -225,8 +225,8 @@ export {
     getActiveParticleCount,
     ParticleSystem,
     Emitter,
-} from "./fx/particles";
-export type { Particle, EmitParams, EmitterConfig, ParticleShape } from "./fx/particles";
+} from "./fx/particles.js";
+export type { Particle, EmitParams, EmitterConfig, ParticleShape } from "./fx/particles.js";
 
 export {
     tween,
@@ -243,19 +243,19 @@ export {
     elasticOut,
     bounceOut,
     backOut,
-} from "./core/easing";
-export { TweenManager } from "./core/easing";
-export type { EasingFn, Tween, TweenConfig } from "./core/easing";
+} from "./core/easing.js";
+export { TweenManager } from "./core/easing.js";
+export type { EasingFn, Tween, TweenConfig } from "./core/easing.js";
 
 export {
     startTextInput,
     stopTextInput,
     getTextInput,
     processTextInput,
-} from "./core/textInput";
-export type { TextInputState } from "./core/textInput";
+} from "./core/textInput.js";
+export type { TextInputState } from "./core/textInput.js";
 
-export { DebugOverlayPlugin } from "./plugins/debugOverlayPlugin";
+export { DebugOverlayPlugin } from "./plugins/debugOverlayPlugin.js";
 
 export {
     createTexture,
@@ -277,17 +277,17 @@ export {
     drawProceduralSector,
     drawProceduralCapsule,
     drawProceduralQuadraticCurve,
-} from "./render/procedural";
-export type { ColorStop, Point2D } from "./render/procedural";
+} from "./render/procedural.js";
+export type { ColorStop, Point2D } from "./render/procedural.js";
 
-export * as assets from "./plugins/assets";
-export * as fx from "./plugins/particlePresets";
-export * as sfx from "./plugins/audioPresets";
-export * as music from "./plugins/musicPresets";
+export * as assets from "./plugins/assets.js";
+export * as fx from "./plugins/particlePresets.js";
+export * as sfx from "./plugins/audioPresets.js";
+export * as music from "./plugins/musicPresets.js";
 
-export { Registry, Parent, Children } from "./core/ecs";
-export type { Entity, Component, QueryConfig } from "./core/ecs";
+export { Registry, Parent, Children } from "./core/ecs.js";
+export type { Entity, Component, QueryConfig } from "./core/ecs.js";
 
-export { Timer } from "./core/timer";
-export { Scene, SceneManager } from "./core/scene";
-export type { SceneRenderMode, SceneManagerConfig } from "./core/scene";
+export { Timer } from "./core/timer.js";
+export { Scene, SceneManager } from "./core/scene.js";
+export type { SceneRenderMode, SceneManagerConfig } from "./core/scene.js";

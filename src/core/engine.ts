@@ -1,14 +1,14 @@
-import { CanvasManager, type ScaleMode } from "./canvas";
+import { CanvasManager, type ScaleMode } from "./canvas.js";
 export type { ScaleMode };
-import { InputManager } from "./input";
-import { createRenderer, beginFrame, endFrame } from "../render/renderer2d";
-import type { Renderer } from "../render/types";
-import type { PostProcessingConfig, RendererBackend } from "../render/types";
-import { consumeGlobalTweenManager, TweenManager } from "./easing";
-import { processTextInput, stopTextInput } from "./textInput";
-import { consumeGlobalAudioManager, AudioManager, updateSequencers } from "../audio/audio";
-import { ParticleSystem } from "../fx/particles";
-import { loadDefaultFontFace } from "../render/font";
+import { InputManager } from "./input.js";
+import { createRenderer, beginFrame, endFrame } from "../render/renderer2d.js";
+import type { Renderer } from "../render/types.js";
+import type { PostProcessingConfig, RendererBackend } from "../render/types.js";
+import { consumeGlobalTweenManager, TweenManager } from "./easing.js";
+import { processTextInput, stopTextInput } from "./textInput.js";
+import { consumeGlobalAudioManager, AudioManager, updateSequencers } from "../audio/audio.js";
+import { ParticleSystem } from "../fx/particles.js";
+import { loadDefaultFontFace } from "../render/font.js";
 
 /** Lifecycle hooks for extending the engine. */
 export interface EnginePlugin {

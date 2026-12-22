@@ -1,8 +1,8 @@
-import type { Vec2 } from '../core/math';
-import { getCanvasState } from '../core/canvas';
-import { Color } from './color';
-import { defaultTextFont, ensureDefaultFontFace } from './font';
-import type { Renderer, SpriteOptions, TextOptions, FrameBuffer, RendererStats, PostProcessingConfig, BlendMode } from './types';
+import type { Vec2 } from '../core/math.js';
+import { getCanvasState } from '../core/canvas.js';
+import { Color } from './color.js';
+import { defaultTextFont, ensureDefaultFontFace } from './font.js';
+import type { Renderer, SpriteOptions, TextOptions, FrameBuffer, RendererStats, PostProcessingConfig, BlendMode } from './types.js';
 
 function resolveColor(c: string | Color): string {
   return c instanceof Color ? c.toString() : c;

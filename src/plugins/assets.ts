@@ -3,7 +3,7 @@ import {
     drawProceduralRect,
     drawProceduralCircle,
     drawProceduralPolygon,
-} from "../render/procedural";
+} from "../render/procedural.js";
 
 /** Create a player texture. */
 export function makePlayerTexture(): HTMLCanvasElement {

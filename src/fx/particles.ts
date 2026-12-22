@@ -1,5 +1,5 @@
-import { Vec2, vec2, lerp, rand } from "../core/math";
-import { Color } from "../render/color";
+import { Vec2, vec2, lerp, rand } from "../core/math.js";
+import { Color } from "../render/color.js";
 import {
     drawRect,
     drawCircle,
@@ -7,8 +7,8 @@ import {
     drawSprite,
     getContext,
     setBlendMode,
-} from "../render/renderer2d";
-import { activeEngine } from "../core/engine";
+} from "../render/renderer2d.js";
+import { activeEngine } from "../core/engine.js";
 
 // ─── Particle ──────────────────────────────────────────────────────────────
 

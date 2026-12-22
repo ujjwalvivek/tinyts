@@ -2,10 +2,10 @@ import {
     engineStart as startWithRenderers,
     type Engine,
     type EngineConfig,
-} from "./core/engine";
-import type { RendererBackend } from "./render/types";
-import { webgl2Renderer } from "./render/rendererWebGL2";
-import { webgpuRenderer } from "./render/rendererWebGPU";
+} from "./core/engine.js";
+import type { RendererBackend } from "./render/types.js";
+import { webgl2Renderer } from "./render/rendererWebGL2.js";
+import { webgpuRenderer } from "./render/rendererWebGPU.js";
 
 /**
  * Create and start the engine, with every renderer included: WebGPU first,

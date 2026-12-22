@@ -1,5 +1,5 @@
-import { Vec2, clamp } from "../core/math";
-import { setRenderTransform, resetRenderTransform } from "./renderer2d";
+import { Vec2, clamp } from "../core/math.js";
+import { setRenderTransform, resetRenderTransform } from "./renderer2d.js";
 
 /** Initial configuration for a Camera. */
 export interface CameraConfig {

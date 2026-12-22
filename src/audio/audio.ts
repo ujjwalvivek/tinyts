@@ -1,5 +1,5 @@
-import { activeEngine } from "../core/engine";
-import { Vec2, clamp } from "../core/math";
+import { activeEngine } from "../core/engine.js";
+import { Vec2, clamp } from "../core/math.js";
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Types

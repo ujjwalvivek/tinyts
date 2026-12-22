@@ -1,4 +1,4 @@
-import type { SpriteOptions } from "./types";
+import type { SpriteOptions } from "./types.js";
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Sprite Animation

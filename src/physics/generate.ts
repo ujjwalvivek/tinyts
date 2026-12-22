@@ -1,4 +1,4 @@
-import { createRng, type Rng } from "../core/random";
+import { createRng, type Rng } from "../core/random.js";
 
 // ─── Level generators ────────────────────────────────────────────────────────
 //  Each generator returns a grid of tile codes plus the places a game needs:

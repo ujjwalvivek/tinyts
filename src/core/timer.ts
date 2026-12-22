@@ -1,4 +1,4 @@
-import { activeEngine } from './engine';
+import { activeEngine } from './engine.js';
 
 /**
  * A simple stopwatch-style timer using engine time or wall-clock time.

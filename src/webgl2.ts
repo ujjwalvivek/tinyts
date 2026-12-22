@@ -3,4 +3,4 @@
  * `engineStart({ ..., renderers: [webgl2Renderer] })`.
  * @module
  */
-export { webgl2Renderer } from "./render/rendererWebGL2";
+export { webgl2Renderer } from "./render/rendererWebGL2.js";

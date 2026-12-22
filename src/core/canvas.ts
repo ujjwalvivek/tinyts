@@ -1,4 +1,4 @@
-import { activeEngine } from './engine';
+import { activeEngine } from './engine.js';
 
 export type ScaleMode = 'fit' | 'integer' | 'integer-or-fit' | 'stretch';
 export type CanvasState = CanvasManager;

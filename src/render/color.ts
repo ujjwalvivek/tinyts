@@ -1,4 +1,4 @@
-import { clamp } from "../core/math";
+import { clamp } from "../core/math.js";
 
 /** RGBA color with components in 0-1 range. */
 export class Color {

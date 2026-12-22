@@ -1,4 +1,4 @@
-import type { AABB } from "./aabb";
+import type { AABB } from "./aabb.js";
 
 /**
  * Grid cell stride for packing (x, y) into a single integer key.

@@ -1,4 +1,4 @@
-import { Vec2 } from "../core/math";
+import { Vec2 } from "../core/math.js";
 
 /** 2D axis-aligned bounding box. */
 export interface AABB {

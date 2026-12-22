@@ -1,10 +1,10 @@
-import type { Vec2 } from "../core/math";
-import { getCanvasState } from "../core/canvas";
-import { notifyGpuRestored } from "./gpuEvents";
-import { Color } from "./color";
-import { ensureDefaultFontFace } from "./font";
-import { layoutText, type VersionedCanvas } from "./glyphAtlas";
-import { vec2 } from "../core/math";
+import type { Vec2 } from "../core/math.js";
+import { getCanvasState } from "../core/canvas.js";
+import { notifyGpuRestored } from "./gpuEvents.js";
+import { Color } from "./color.js";
+import { ensureDefaultFontFace } from "./font.js";
+import { layoutText, type VersionedCanvas } from "./glyphAtlas.js";
+import { vec2 } from "../core/math.js";
 import type {
     FrameBuffer,
     Renderer,
@@ -14,8 +14,8 @@ import type {
     TextOptions,
     PostProcessingConfig,
     BlendMode,
-} from "./types";
-import { Canvas2DRenderer } from "./rendererCanvas2d";
+} from "./types.js";
+import { Canvas2DRenderer } from "./rendererCanvas2d.js";
 
 type GPUAny = any;
 const GPU_BUFFER_USAGE = (globalThis as any).GPUBufferUsage;

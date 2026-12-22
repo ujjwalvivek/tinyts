@@ -1,5 +1,5 @@
-import type { TextOptions } from "./types";
-import { defaultTextFont } from "./font";
+import type { TextOptions } from "./types.js";
+import { defaultTextFont } from "./font.js";
 
 /**
  * Text for the GPU renderers. Glyphs of one font are drawn once, white, into a

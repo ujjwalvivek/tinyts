@@ -1,4 +1,4 @@
-import type { TileMap } from "./tilemap";
+import type { TileMap } from "./tilemap.js";
 
 // ─── Tile manipulation helpers ───────────────────────────────────────────────
 //  These operate directly on a TileMap's `tiles` buffer. Collision and

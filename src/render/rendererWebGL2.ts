@@ -1,10 +1,10 @@
-import type { Vec2 } from "../core/math";
-import { getCanvasState } from "../core/canvas";
-import { notifyGpuRestored } from "./gpuEvents";
-import { Color } from "./color";
-import { ensureDefaultFontFace } from "./font";
-import { layoutText, type VersionedCanvas } from "./glyphAtlas";
-import { vec2 } from "../core/math";
+import type { Vec2 } from "../core/math.js";
+import { getCanvasState } from "../core/canvas.js";
+import { notifyGpuRestored } from "./gpuEvents.js";
+import { Color } from "./color.js";
+import { ensureDefaultFontFace } from "./font.js";
+import { layoutText, type VersionedCanvas } from "./glyphAtlas.js";
+import { vec2 } from "../core/math.js";
 import type {
     Renderer,
     RendererBackend,
@@ -14,7 +14,7 @@ import type {
     RendererStats,
     PostProcessingConfig,
     BlendMode,
-} from "./types";
+} from "./types.js";
 
 const VS = `#version 300 es
 in vec2 aPos;

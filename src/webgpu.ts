@@ -3,4 +3,4 @@
  * `engineStart({ ..., renderers: [webgpuRenderer, webgl2Renderer] })`.
  * @module
  */
-export { webgpuRenderer } from "./render/rendererWebGPU";
+export { webgpuRenderer } from "./render/rendererWebGPU.js";

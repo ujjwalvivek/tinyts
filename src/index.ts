@@ -4,7 +4,7 @@
  * `@ujjwalvivek/tinyts/core` and add only the renderers a game needs.
  * @module
  */
-export * from "./core";
-export { engineStart } from "./defaultEngine";
-export { webgl2Renderer } from "./render/rendererWebGL2";
-export { webgpuRenderer } from "./render/rendererWebGPU";
+export * from "./core.js";
+export { engineStart } from "./defaultEngine.js";
+export { webgl2Renderer } from "./render/rendererWebGL2.js";
+export { webgpuRenderer } from "./render/rendererWebGPU.js";

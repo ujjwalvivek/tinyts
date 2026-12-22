@@ -1,5 +1,5 @@
-import type { EmitterConfig } from "../fx/particles";
-import { Vec2 } from "../core/math";
+import type { EmitterConfig } from "../fx/particles.js";
+import { Vec2 } from "../core/math.js";
 
 /**
  * Preset helper functions that return EmitterConfig objects.

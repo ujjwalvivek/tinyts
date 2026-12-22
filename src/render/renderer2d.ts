@@ -1,6 +1,6 @@
-import { vec2, type Vec2 } from "../core/math";
-import { activeEngine } from "../core/engine";
-import type { Color } from "./color";
+import { vec2, type Vec2 } from "../core/math.js";
+import { activeEngine } from "../core/engine.js";
+import type { Color } from "./color.js";
 import type {
     Renderer,
     SpriteOptions,
@@ -9,10 +9,10 @@ import type {
     RendererStats,
     PostProcessingConfig,
     BlendMode,
-} from "./types";
-import { preloadDefaultFontFace } from "./font";
-import type { RendererBackend } from "./types";
-import { Canvas2DRenderer } from "./rendererCanvas2d";
+} from "./types.js";
+import { preloadDefaultFontFace } from "./font.js";
+import type { RendererBackend } from "./types.js";
+import { Canvas2DRenderer } from "./rendererCanvas2d.js";
 
 /**
  * Create the renderer: try each backend in order, then Canvas2D.

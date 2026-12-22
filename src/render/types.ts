@@ -1,5 +1,5 @@
-import type { Vec2 } from "../core/math";
-import type { Color } from "./color";
+import type { Vec2 } from "../core/math.js";
+import type { Color } from "./color.js";
 
 /** Configures bloom (glow) post-processing. */
 export interface BloomConfig {

@@ -1,4 +1,4 @@
-import { Sequencer, Pattern, type TimedNote, type WaveType } from "../audio/audio";
+import { Sequencer, Pattern, type TimedNote, type WaveType } from "../audio/audio.js";
 
 /**
  * Ready-made music, written in code like everything else in tinyts.

@@ -1,7 +1,7 @@
-import { Vec2 } from "../core/math";
-import { drawRect, drawSprite } from "../render/renderer2d";
-import type { AABB, MoveResult } from "./aabb";
-import type { Camera } from "../render/camera";
+import { Vec2 } from "../core/math.js";
+import { drawRect, drawSprite } from "../render/renderer2d.js";
+import type { AABB, MoveResult } from "./aabb.js";
+import type { Camera } from "../render/camera.js";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 

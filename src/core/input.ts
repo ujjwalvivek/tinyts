@@ -1,5 +1,5 @@
-import { type CanvasManager } from "./canvas";
-import { activeEngine } from "./engine";
+import { type CanvasManager } from "./canvas.js";
+import { activeEngine } from "./engine.js";
 
 const globalActionMap: Record<string, string[]> = {};
 

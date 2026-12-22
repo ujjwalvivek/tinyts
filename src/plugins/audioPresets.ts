@@ -1,4 +1,4 @@
-import type { SynthOptions } from "../audio/audio";
+import type { SynthOptions } from "../audio/audio.js";
 
 /**
  * Preset helper functions that return `SynthOptions` configs.

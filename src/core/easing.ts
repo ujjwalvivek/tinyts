@@ -1,4 +1,4 @@
-import { activeEngine } from './engine';
+import { activeEngine } from './engine.js';
 
 /** An easing function mapping normalized time `t` in [0,1] to an eased value. */
 export type EasingFn = (t: number) => number;

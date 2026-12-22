@@ -1,15 +1,15 @@
-import { Engine, EnginePlugin } from "../core/engine";
+import { Engine, EnginePlugin } from "../core/engine.js";
 import {
     drawRect,
     drawText,
     drawRectOutline,
     getActiveRenderer,
-} from "../render/renderer2d";
-import { Vec2 } from "../core/math";
-import { stats, time } from "../core/engine";
-import { Color } from "../render/color";
-import { getActiveParticleCount } from "../fx/particles";
-import { getCanvasState } from "../core/canvas";
+} from "../render/renderer2d.js";
+import { Vec2 } from "../core/math.js";
+import { stats, time } from "../core/engine.js";
+import { Color } from "../render/color.js";
+import { getActiveParticleCount } from "../fx/particles.js";
+import { getCanvasState } from "../core/canvas.js";
 
 const BG = new Color(0.04, 0.04, 0.08, 0.92);
 const BORDER = new Color(0.35, 0.55, 0.85, 0.25);

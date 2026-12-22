@@ -1,4 +1,4 @@
-import { TINYTS_FONT_BASE64 } from "./embeddedFont";
+import { TINYTS_FONT_BASE64 } from "./embeddedFont.js";
 
 export const DEFAULT_FONT_FAMILY = "TinyTS";
 export const DEFAULT_FONT_STACK = `"${DEFAULT_FONT_FAMILY}", "Courier New", Courier, monospace`;
