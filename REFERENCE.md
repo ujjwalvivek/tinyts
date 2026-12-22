@@ -259,6 +259,8 @@ Defined in [renderer2d.ts](src/render/renderer2d.ts)
   Draws a hollow border circle.
 - **`drawSprite(image: HTMLImageElement | HTMLCanvasElement, pos: Vec2, size: Vec2, options?: SpriteOptions): void`**
   Draws an image or sprite region. Supports source framing (`sourceX`, `sourceY`, `sourceWidth`, `sourceHeight`), `angle` rotation in radians, scale flipping (`flipX`, `flipY`), and rendering `color` tint overrides.
+- **`refreshTexture(image: CanvasImageSource): void`**
+  Call after drawing into a canvas you also draw as a sprite (a health bar, a minimap), so WebGL2 and WebGPU upload it again; they keep the first upload otherwise. Canvas2D always draws the canvas as it is.
 - **`drawText(text: string, pos: Vec2, options?: TextOptions): void`**
   Draws typographic text. Options specify `size`, `font`, `color`, `align` (left/center/right), `baseline`, `outlineColor`, and `outlineThickness`. When `TextOptions.font` is omitted, TinyTS uses the bundled TinyTS font.
 - **`setRenderTransform(pos: Vec2, zoom: number): void`**
