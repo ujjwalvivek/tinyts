@@ -2,7 +2,7 @@ import type { Vec2 } from '../core/math';
 import { getCanvasState } from '../core/canvas';
 import { Color } from './color';
 import { defaultTextFont, ensureDefaultFontFace } from './font';
-import type { Renderer, SpriteOptions, TextOptions, FrameBuffer, RendererStats, PostProcessingConfig } from './types';
+import type { Renderer, SpriteOptions, TextOptions, FrameBuffer, RendererStats, PostProcessingConfig, BlendMode } from './types';
 
 function resolveColor(c: string | Color): string {
   return c instanceof Color ? c.toString() : c;
@@ -63,8 +63,14 @@ export class Canvas2DRenderer implements Renderer {
     this.ctx.imageSmoothingEnabled = false;
   }
 
+  /** Set how following draws blend. */
+  setBlendMode(mode: BlendMode): void {
+    this.ctx.globalCompositeOperation = mode === 'add' ? 'lighter' : 'source-over';
+  }
+
   /** Begin a new render frame. */
   begin(): void {
+    this.ctx.globalCompositeOperation = 'source-over';
     this.resetStats();
     this.transformStack = 0;
     this.applyBaseTransform();
