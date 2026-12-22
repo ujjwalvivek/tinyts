@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>TinyTS - Texture Maker</title>
+        <style>
+            @font-face {
+                font-family: "TinyTS";
+                src: url("../../dist/font/tinyTS.woff2")
+                    format("woff2");
+                font-weight: 100 900;
+                font-style: normal;
+                font-display: block;
+            }
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                background: #1e1e2e;
+                color: #cdd6f4;
+                font-family: "TinyTS", monospace;
+                min-height: 100vh;
+                display: flex;
+                overflow: hidden;
+            }
+            #game-container {
+                display: flex;
+                width: 100vw;
+                height: 100vh;
+                flex-direction: row;
+            }
+            #canvas-container {
+                flex: 1;
+                height: 100%;
+                position: relative;
+                background: #11111b;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #canvas-container canvas {
+                border: 2px dashed #cba6f7;
+            }
+            #control-panel {
+                width: 320px;
+                height: 100%;
+                background: #181825;
+                border-left: 1px solid #313244;
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                overflow-y: auto;
+                z-index: 10;
+            }
+            .section-label {
+                font-size: 7px;
+                text-transform: uppercase;
+                letter-spacing: 1.5px;
+                color: #b4befe;
+                margin: 12px 0 8px;
+                border-top: 1px solid #313244;
+                padding-top: 10px;
+            }
+            .section-label:first-of-type {
+                margin-top: 0;
+                border-top: none;
+                padding-top: 0;
+            }
+            .control-row {
+                margin-bottom: 8px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 8.4px;
+                color: #cdd6f4;
+            }
+            .btn {
+                background: #313244;
+                border: 1px solid #45475a;
+                color: #cdd6f4;
+                padding: 8px 18px;
+                cursor: pointer;
+                border-radius: 0 !important;
+                font-family: "TinyTS", monospace;
+                font-size: 9.1px;
+                transition: all 0.15s;
+                width: 100%;
+            }
+            .btn:hover {
+                background: #45475a;
+                border-color: #89b4fa;
+            }
+            .btn-grid {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                gap: 6px;
+                margin-bottom: 8px;
+            }
+            .btn-grid.two {
+                grid-template-columns: 1fr 1fr;
+            }
+            .btn-grid.three {
+                grid-template-columns: repeat(3, 1fr);
+            }
+            .btn-grid .btn {
+                padding: 8px 2px;
+                font-size: 7.7px;
+            }
+            .btn.active {
+                border-color: #a6e3a1;
+                color: #a6e3a1;
+            }
+            .layer {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                border: 1px solid #313244;
+                margin-bottom: 4px;
+            }
+            .layer.active {
+                border-color: #a6e3a1;
+            }
+            .layer button {
+                background: transparent;
+                border: none;
+                color: #a6adc8;
+                font-family: "TinyTS", monospace;
+                font-size: 8.4px;
+                padding: 7px 6px;
+                cursor: pointer;
+            }
+            .layer button:hover {
+                color: #89b4fa;
+            }
+            .layer button:disabled {
+                color: #45475a;
+                cursor: default;
+            }
+            .layer button:not(.name) {
+                font-family: sans-serif;
+                font-size: 11px;
+            }
+            .layer .name {
+                flex: 1;
+                text-align: left;
+                color: #cdd6f4;
+            }
+            .layer .swatch {
+                width: 10px;
+                height: 10px;
+                margin-left: 6px;
+            }
+            #params label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 8.4px;
+                margin-bottom: 6px;
+            }
+            #params label span {
+                width: 62px;
+            }
+            #params label output {
+                width: 28px;
+                text-align: right;
+                color: #f9e2af;
+            }
+            #params input[type="range"] {
+                flex: 1;
+                min-width: 0;
+                accent-color: #cba6f7;
+            }
+            #params input[type="color"] {
+                width: 28px;
+                height: 22px;
+                border: 1px solid #45475a;
+                background: transparent;
+                padding: 0;
+                cursor: pointer;
+            }
+            #params select {
+                background: #313244;
+                border: 1px solid #45475a;
+                color: #cdd6f4;
+                font-family: "TinyTS", monospace;
+                font-size: 8.4px;
+                padding: 4px;
+                border-radius: 0;
+            }
+            pre#code {
+                font-family: monospace;
+                font-size: 10px;
+                line-height: 1.4;
+                color: #cdd6f4;
+                background: #11111b;
+                border: 1px solid #313244;
+                padding: 8px;
+                white-space: pre-wrap;
+                min-height: 120px;
+                max-height: 220px;
+                overflow: auto;
+                user-select: all;
+            }
+            .info-box {
+                font-size: 7.7px;
+                color: #a6adc8;
+                margin: 4px 0 8px;
+                line-height: 1.6;
+            }
+            html {
+                -webkit-text-size-adjust: 100%;
+                text-size-adjust: 100%;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="game-container">
+            <div id="canvas-container"></div>
+            <div id="control-panel">
+                <div class="section-label">View</div>
+                <div class="btn-grid two">
+                    <button class="btn" data-view="texture" onclick="setView('texture')">Texture</button>
+                    <button class="btn" data-view="world" onclick="setView('world')">World</button>
+                </div>
+                <div id="role-row">
+                    <div class="info-box">Use your texture as:</div>
+                    <div class="btn-grid three">
+                        <button class="btn" data-role="ground" onclick="setRole('ground')">Ground</button>
+                        <button class="btn" data-role="wall" onclick="setRole('wall')">Wall</button>
+                        <button class="btn" data-role="item" onclick="setRole('item')">Item</button>
+                    </div>
+                </div>
+                <div class="section-label">Start from</div>
+                <div class="btn-grid" id="presets"></div>
+                <div class="btn-grid three">
+                    <button class="btn" onclick="randomTexture()">Random</button>
+                    <button class="btn" onclick="clearLayers()">Clear</button>
+                    <button class="btn" id="undo-btn" onclick="undo()">Undo</button>
+                </div>
+                <div class="section-label">Add a shape</div>
+                <div class="btn-grid" id="shape-bar"></div>
+                <div class="section-label">Layers, top one first</div>
+                <div id="layers"></div>
+                <div class="section-label" id="params-label">Selected shape</div>
+                <div id="params"></div>
+                <div class="section-label">Take it with you</div>
+                <div class="btn-grid two">
+                    <button class="btn" onclick="downloadPng()">Download PNG</button>
+                    <button class="btn" id="copy-btn" onclick="copyCode()">Copy code</button>
+                </div>
+                <pre id="code"></pre>
+            </div>
+        </div>
+
+        <script src="../../dist/tinyts.js"></script>
+        <script>
+            const TILE = 16;
+
+            // ─── Shapes ──────────────────────────────────────────────────────
+            // Each shape is one engine call. args() returns what comes after
+            // ctx, so the texture and the code box can't disagree.
+            // `move` lists the params that dragging changes.
+
+            const num = (key, label, value, min, max) => ({ key, label, value, min, max });
+            const col = (key, label, value) => ({ key, label, value, color: true });
+            const box = [num("x", "X", 2, -8, 15), num("y", "Y", 2, -8, 15), num("w", "Width", 12, 1, 16), num("h", "Height", 12, 1, 16)];
+            const centre = [num("cx", "X", 8, 0, 16), num("cy", "Y", 8, 0, 16)];
+            const ends = [num("x1", "X 1", 3, 0, 16), num("y1", "Y 1", 4, 0, 16), num("x2", "X 2", 13, 0, 16), num("y2", "Y 2", 12, 0, 16)];
+            const turn = num("turn", "Turn", 0, 0, 359);
+            const rad = (deg) => +((deg * Math.PI) / 180).toFixed(3);
+            const BOX = [["x", "y"]], CENTRE = [["cx", "cy"]], ENDS = [["x1", "y1"], ["x2", "y2"]];
+
+            const SHAPES = {
+                rect: {
+                    name: "Rect", move: BOX, fn: "drawProceduralRect",
+                    params: [...box, col("fill", "Colour", "#585b70")],
+                    args: (p) => [p.x, p.y, p.w, p.h, p.fill],
+                },
+                rounded: {
+                    name: "Rounded", move: BOX, fn: "drawProceduralRoundedRect",
+                    params: [...box, num("r", "Corner", 3, 0, 8), col("fill", "Colour", "#a6e3a1")],
+                    args: (p) => [p.x, p.y, p.w, p.h, p.r, p.fill],
+                },
+                circle: {
+                    name: "Circle", move: CENTRE, fn: "drawProceduralCircle",
+                    params: [...centre, num("r", "Radius", 6, 1, 12), col("fill", "Colour", "#f38ba8")],
+                    args: (p) => [p.cx, p.cy, p.r, p.fill],
+                },
+                ring: {
+                    name: "Ring", move: CENTRE, fn: "drawProceduralRing",
+                    params: [...centre, num("inner", "Inside", 4, 0, 10), num("outer", "Outside", 7, 1, 12), col("fill", "Colour", "#f5c2e7")],
+                    args: (p) => [p.cx, p.cy, Math.min(p.inner, p.outer), p.outer, p.fill],
+                },
+                polygon: {
+                    name: "Polygon", move: CENTRE, fn: "drawProceduralRegularPolygon",
+                    params: [...centre, num("r", "Radius", 7, 2, 12), num("sides", "Sides", 6, 3, 12), turn, col("fill", "Colour", "#89b4fa")],
+                    args: (p) => [p.cx, p.cy, p.r, p.sides, rad(p.turn), p.fill],
+                },
+                star: {
+                    name: "Star", move: CENTRE, fn: "drawProceduralStar",
+                    params: [...centre, num("spikes", "Points", 5, 3, 12), num("inner", "Inside", 3, 1, 10), num("outer", "Outside", 7, 2, 12), turn, col("fill", "Colour", "#f9e2af")],
+                    args: (p) => [p.cx, p.cy, p.spikes, p.inner, p.outer, rad(p.turn), p.fill],
+                },
+                capsule: {
+                    name: "Capsule", move: ENDS, fn: "drawProceduralCapsule",
+                    params: [...ends, num("r", "Radius", 3, 1, 8), col("fill", "Colour", "#fab387")],
+                    args: (p) => [p.x1, p.y1, p.x2, p.y2, p.r, p.fill],
+                },
+                line: {
+                    name: "Line", move: ENDS, fn: "drawProceduralLine",
+                    params: [...ends, num("size", "Thickness", 2, 1, 8), col("fill", "Colour", "#cdd6f4")],
+                    args: (p) => [p.x1, p.y1, p.x2, p.y2, p.fill, p.size],
+                },
+                gradient: {
+                    name: "Gradient", move: BOX, fn: "drawProceduralGradientRect",
+                    params: [num("x", "X", 0, -8, 15), num("y", "Y", 0, -8, 15), num("w", "Width", 16, 1, 16), num("h", "Height", 16, 1, 16),
+                        col("fill", "From", "#89b4fa"), col("fill2", "To", "#1e66a8"),
+                        { key: "type", label: "Type", value: "linear", options: ["linear", "radial"] }],
+                    args: (p) => [p.x, p.y, p.w, p.h, [{ offset: 0, color: p.fill }, { offset: 1, color: p.fill2 }], p.type],
+                },
+                // Not an engine call: random single pixels, for grass, dirt and stone.
+                speckle: {
+                    name: "Speckle", move: BOX,
+                    params: [num("x", "X", 0, -8, 15), num("y", "Y", 0, -8, 15), num("w", "Width", 16, 1, 16), num("h", "Height", 16, 1, 16),
+                        num("count", "Pixels", 24, 1, 120), num("seed", "Seed", 1, 1, 99), col("fill", "Colour", "#4c8a3c")],
+                },
+            };
+
+            function drawLayer(ctx, { shape, p }) {
+                const s = SHAPES[shape];
+                if (s.fn) return globalThis[s.fn](ctx, ...s.args(p));
+                const rng = createRng(p.seed);
+                ctx.fillStyle = p.fill;
+                for (let i = 0; i < p.count; i++)
+                    ctx.fillRect(rng.int(p.x, p.x + p.w - 1), rng.int(p.y, p.y + p.h - 1), 1, 1);
+            }
+
+            function layerCode({ shape, p }) {
+                const s = SHAPES[shape];
+                if (s.fn) return [`    ${s.fn}(ctx, ${s.args(p).map((a) => JSON.stringify(a)).join(", ")});`];
+                return [
+                    `    const rng${p.seed} = createRng(${p.seed});`,
+                    `    ctx.fillStyle = "${p.fill}";`,
+                    `    for (let i = 0; i < ${p.count}; i++)`,
+                    `        ctx.fillRect(rng${p.seed}.int(${p.x}, ${p.x + p.w - 1}), rng${p.seed}.int(${p.y}, ${p.y + p.h - 1}), 1, 1);`,
+                ].flatMap((l, i, all) => (i === 0 ? ["    {", "    " + l] : i === all.length - 1 ? ["    " + l, "    }"] : ["    " + l]));
+            }
+
+            const make = (shape, p = {}) => ({
+                shape,
+                p: { ...Object.fromEntries(SHAPES[shape].params.map((d) => [d.key, d.value])), ...p },
+            });
+
+            // ─── Starting points: two tiles, two sprites ─────────────────────
+            const PRESETS = {
+                Grass: () => [
+                    make("rect", { x: 0, y: 0, w: 16, h: 16, fill: "#5a9e47" }),
+                    make("speckle", { count: 40, seed: 3, fill: "#4c8a3c" }),
+                    make("speckle", { count: 14, seed: 8, fill: "#6fb553" }),
+                    make("speckle", { count: 3, seed: 5, fill: "#f9e2af" }),
+                ],
+                Bricks: () => [
+                    make("rect", { x: 0, y: 0, w: 16, h: 16, fill: "#3a3e46" }),
+                    make("rect", { x: 0, y: 1, w: 7, h: 6, fill: "#a0603e" }),
+                    make("rect", { x: 8, y: 1, w: 7, h: 6, fill: "#8a5034" }),
+                    make("rect", { x: -4, y: 9, w: 7, h: 6, fill: "#8a5034" }),
+                    make("rect", { x: 4, y: 9, w: 7, h: 6, fill: "#a0603e" }),
+                    make("rect", { x: 12, y: 9, w: 7, h: 6, fill: "#8a5034" }),
+                ],
+                Coin: () => [
+                    make("circle", { r: 7, fill: "#a8641e" }),
+                    make("circle", { r: 6, fill: "#f0b732" }),
+                    make("ring", { inner: 3, outer: 4, fill: "#d08f22" }),
+                    make("rect", { x: 5, y: 4, w: 2, h: 3, fill: "#fdf0b8" }),
+                ],
+                Slime: () => [
+                    make("rounded", { x: 1, y: 4, w: 14, h: 12, r: 6, fill: "#2f7a4a" }),
+                    make("rounded", { x: 2, y: 5, w: 12, h: 10, r: 5, fill: "#6fd08a" }),
+                    make("rect", { x: 5, y: 8, w: 2, h: 3, fill: "#11111b" }),
+                    make("rect", { x: 10, y: 8, w: 2, h: 3, fill: "#11111b" }),
+                    make("rect", { x: 4, y: 6, w: 3, h: 1, fill: "#c8f5d4" }),
+                ],
+            };
+            const PRESET_ROLE = { Grass: "ground", Bricks: "wall", Coin: "item", Slime: "item" };
+
+            // ─── The texture ─────────────────────────────────────────────────
+            let layers = [], selected = 0, texture;
+            let view = "texture", role = "ground";
+            let undoStack = [];
+            const $ = (id) => document.getElementById(id);
+
+            const saved = () => JSON.stringify({ layers, role });
+            // Call before a change, so Undo can go back to this point.
+            function remember() {
+                const now = saved();
+                if (undoStack[undoStack.length - 1] !== now) undoStack.push(now);
+                if (undoStack.length > 50) undoStack.shift();
+            }
+
+            function redraw() {
+                texture = createTexture((ctx) => layers.forEach((l) => drawLayer(ctx, l)), undefined, TILE);
+                $("code").textContent = codeFor();
+                $("undo-btn").disabled = !undoStack.length;
+                try {
+                    history.replaceState(null, "", "#" + encodeURIComponent(saved()));
+                } catch {
+                    // Not allowed in some embeds; only the link is lost.
+                }
+            }
+
+            function refresh() {
+                selected = Math.max(0, Math.min(selected, layers.length - 1));
+                redraw();
+                buildLayers();
+                buildParams();
+                for (const [key, value] of [["view", view], ["role", role]])
+                    document.querySelectorAll(`[data-${key}]`).forEach((b) => b.classList.toggle("active", b.dataset[key] === value));
+                $("role-row").style.display = view === "world" ? "" : "none";
+            }
+
+            // Only known shapes and sane values get in, since links can hold anything.
+            function restore(text) {
+                const data = JSON.parse(text);
+                layers = data.layers.slice(0, 60).filter((l) => Object.hasOwn(SHAPES, l.shape)).map((l) => {
+                    const clean = make(l.shape);
+                    for (const d of SHAPES[l.shape].params) {
+                        const v = l.p?.[d.key];
+                        if (d.color ? /^#[0-9a-f]{6}$/i.test(v) : d.options ? d.options.includes(v) : Number.isInteger(v))
+                            clean.p[d.key] = d.min === undefined ? v : Math.max(d.min, Math.min(d.max, v));
+                    }
+                    return clean;
+                });
+                if (["ground", "wall", "item"].includes(data.role)) role = data.role;
+            }
+
+            // ─── Actions ─────────────────────────────────────────────────────
+            function addShape(shape) {
+                remember();
+                layers.push(make(shape));
+                selected = layers.length - 1;
+                refresh();
+            }
+            function removeLayer(i) {
+                remember();
+                layers.splice(i, 1);
+                if (selected > i) selected--;
+                refresh();
+            }
+            function moveLayer(i, by) {
+                remember();
+                const [l] = layers.splice(i, 1);
+                layers.splice(i + by, 0, l);
+                selected = i + by;
+                refresh();
+            }
+            function clearLayers() {
+                remember();
+                layers = [];
+                refresh();
+            }
+            function usePreset(name) {
+                remember();
+                layers = PRESETS[name]();
+                role = PRESET_ROLE[name];
+                selected = layers.length - 1;
+                refresh();
+            }
+            function undo() {
+                if (!undoStack.length) return;
+                restore(undoStack.pop());
+                refresh();
+            }
+            function randomTexture() {
+                remember();
+                const rng = createRng();
+                const hue = rng.int(0, 359);
+                const colour = () => {
+                    const h = (hue + rng.pick([0, 0, 25, 180])) / 360, s = rng.range(0.35, 0.8), l = rng.range(0.3, 0.75);
+                    const f = (n) => {
+                        const k = (n + h * 12) % 12;
+                        const v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+                        return Math.round(v * 255).toString(16).padStart(2, "0");
+                    };
+                    return "#" + f(0) + f(8) + f(4);
+                };
+                layers = [];
+                // Half the time a full tile, half the time a sprite with clear corners.
+                if (rng.chance(0.5)) layers.push(make("rect", { x: 0, y: 0, w: 16, h: 16, fill: colour() }));
+                for (let i = rng.int(2, 4); i > 0; i--) {
+                    const l = make(rng.pick(Object.keys(SHAPES)));
+                    for (const d of SHAPES[l.shape].params)
+                        l.p[d.key] = d.color ? colour() : d.options ? rng.pick(d.options)
+                            : ["x", "y"].includes(d.key) ? rng.int(0, 8) : ["cx", "cy"].includes(d.key) ? rng.int(5, 11)
+                            : rng.int(d.min, Math.ceil((d.min + d.max) / 2));
+                    layers.push(l);
+                }
+                selected = layers.length - 1;
+                refresh();
+            }
+            function setView(v) {
+                view = v;
+                refresh();
+            }
+            function setRole(r) {
+                role = r;
+                refresh();
+            }
+
+            // ─── Panel ───────────────────────────────────────────────────────
+            function button(text, onclick, className = "") {
+                const b = document.createElement("button");
+                b.textContent = text;
+                b.className = className;
+                b.onclick = onclick;
+                return b;
+            }
+
+            function buildLayers() {
+                const rows = layers.map((l, i) => {
+                    const row = document.createElement("div");
+                    row.className = "layer" + (i === selected ? " active" : "");
+                    const swatch = document.createElement("span");
+                    swatch.className = "swatch";
+                    swatch.style.background = l.p.fill;
+                    const up = button("▲", () => moveLayer(i, 1));
+                    const down = button("▼", () => moveLayer(i, -1));
+                    const del = button("✕", () => removeLayer(i));
+                    up.disabled = i === layers.length - 1;
+                    down.disabled = i === 0;
+                    up.title = "Move up";
+                    down.title = "Move down";
+                    del.title = "Delete";
+                    row.append(swatch, button(SHAPES[l.shape].name, () => { selected = i; refresh(); }, "name"), up, down, del);
+                    return row;
+                });
+                $("layers").replaceChildren(...rows.reverse());
+                if (!rows.length) $("layers").textContent = "Empty. Add a shape above.";
+            }
+
+            function buildParams() {
+                const layer = layers[selected];
+                $("params-label").textContent = layer ? "Selected: " + SHAPES[layer.shape].name : "Selected shape";
+                $("params").replaceChildren(...(layer ? SHAPES[layer.shape].params : []).map((d) => {
+                    const label = document.createElement("label");
+                    const name = document.createElement("span");
+                    name.textContent = d.label;
+                    const input = document.createElement(d.options ? "select" : "input");
+                    if (d.options) input.append(...d.options.map((o) => new Option(o, o)));
+                    else input.type = d.color ? "color" : "range";
+                    if (d.min !== undefined) {
+                        input.min = d.min;
+                        input.max = d.max;
+                    }
+                    input.value = layer.p[d.key];
+                    const out = document.createElement("output");
+                    if (d.min !== undefined) out.textContent = layer.p[d.key];
+                    // One Undo step per slider drag or colour pick.
+                    let changing = false;
+                    input.oninput = () => {
+                        if (!changing) remember();
+                        changing = true;
+                        layer.p[d.key] = d.min === undefined ? input.value : +input.value;
+                        if (d.min !== undefined) out.textContent = input.value;
+                        redraw();
+                        if (d.color) buildLayers();
+                    };
+                    input.onchange = () => (changing = false);
+                    label.append(name, input, out);
+                    return label;
+                }));
+            }
+
+            $("presets").append(...Object.keys(PRESETS).map((n) => button(n, () => usePreset(n), "btn")));
+            $("shape-bar").append(...Object.keys(SHAPES).map((k) => button(SHAPES[k].name, () => addShape(k), "btn")));
+
+            // ─── Code and PNG ────────────────────────────────────────────────
+            function codeFor() {
+                const lines = [
+                    "// Your 16x16 texture. Paste after loading tinyts.",
+                    "const texture = createTexture((ctx) => {",
+                    ...layers.flatMap(layerCode),
+                    `}, undefined, ${TILE});`,
+                    "",
+                ];
+                if (view === "texture")
+                    return [...lines, "// In render():", `// drawSprite(texture, vec2(x, y), vec2(${TILE}, ${TILE}));`].join("\n");
+                const floor = role === "ground" ? "image: texture" : `color: "${FLOOR}"`;
+                const wall = role === "wall" ? "texture" : "assets.makeWallTexture()";
+                lines.push(
+                    `const cave = generateCaves(${COLS}, ${ROWS}, { seed: ${worldSeed}, fill: ${FILL}, spots: ${SPOTS} });`,
+                    `const map = tilemapFromGrid(cave.tiles, ${TILE}, [`,
+                    `    { ${floor} },`,
+                    `    { solid: true, image: ${wall} },`,
+                    "]);",
+                    "",
+                    "// In render():",
+                    "// map.render(0, 0);",
+                );
+                if (role === "item")
+                    lines.push(`// for (const s of cave.spots) drawSprite(texture, vec2(s.x * ${TILE}, s.y * ${TILE}), vec2(${TILE}, ${TILE}));`);
+                return lines.join("\n");
+            }
+
+            function downloadPng() {
+                const a = document.createElement("a");
+                a.href = texture.toDataURL("image/png");
+                a.download = "texture.png";
+                a.click();
+            }
+
+            async function copyCode() {
+                const btn = $("copy-btn");
+                try {
+                    await navigator.clipboard.writeText(codeFor());
+                    btn.textContent = "Copied";
+                } catch {
+                    btn.textContent = "Select the code";
+                }
+                setTimeout(() => (btn.textContent = "Copy code"), 1500);
+            }
+
+            // ─── The world ───────────────────────────────────────────────────
+            const W = 480, H = 320, COLS = 44, ROWS = 30, FILL = 0.42, SPOTS = 14, FLOOR = "#343b52";
+            const texWall = assets.makeWallTexture(), texPlayer = assets.makePlayerTexture();
+            const player = { pos: vec2(), size: vec2(10, 10) };
+            const camera = createCamera({
+                size: vec2(W, H),
+                bounds: { pos: vec2(0, 0), size: vec2(COLS * TILE, ROWS * TILE) },
+            });
+            camera.follow(player.pos, { deadZone: vec2(24, 16), speed: 6 });
+            let worldSeed, cave, map, mapTexture, mapRole, taken;
+
+            function newWorld() {
+                worldSeed = createRng().int(1, 99999);
+                cave = generateCaves(COLS, ROWS, { seed: worldSeed, fill: FILL, spots: SPOTS });
+                taken = new Set();
+                mapTexture = null;
+                player.pos.set(cave.start.x * TILE + 3, cave.start.y * TILE + 3);
+                camera.pos.set(player.pos.x, player.pos.y);
+            }
+
+            function updateWorld(dt) {
+                if (mapTexture !== texture || mapRole !== role) {
+                    map = tilemapFromGrid(cave.tiles, TILE, [
+                        role === "ground" ? { image: texture } : { color: FLOOR },
+                        { solid: true, image: role === "wall" ? texture : texWall },
+                    ]);
+                    mapTexture = texture;
+                    mapRole = role;
+                }
+                const move = vec2(
+                    (actionDown("right") ? 1 : 0) - (actionDown("left") ? 1 : 0),
+                    (actionDown("down") ? 1 : 0) - (actionDown("up") ? 1 : 0),
+                );
+                if (move.x || move.y) move.normalize().scale(90);
+                const res = moveTilemap({ pos: player.pos, size: player.size }, move, map, dt);
+                player.pos.set(res.pos.x, res.pos.y);
+                camera.update(dt);
+                if (role === "item")
+                    for (const s of cave.spots)
+                        if (Math.abs(s.x * TILE - player.pos.x + 3) < 12 && Math.abs(s.y * TILE - player.pos.y + 3) < 12) taken.add(s);
+            }
+
+            function renderWorld() {
+                camera.apply();
+                map.render(0, 0, camera);
+                if (role === "item")
+                    for (const s of cave.spots)
+                        if (!taken.has(s)) drawSprite(texture, vec2(s.x * TILE, s.y * TILE), vec2(TILE, TILE));
+                drawSprite(texPlayer, vec2(player.pos.x - 3, player.pos.y - 6), vec2(16, 16));
+                camera.end();
+                drawRect(vec2(4, 4), vec2(role === "item" ? 330 : 200, 15), "rgba(17,17,27,0.75)");
+                const got = role === "item" ? `  ·  ${taken.size}/${cave.spots.length} picked up` : "";
+                drawText("Walk around  ·  R new world" + got, vec2(8, 7), { color: "#cdd6f4", size: 7 });
+            }
+
+            // ─── The texture view ────────────────────────────────────────────
+            const BIG = { x: 16, y: 56, s: 14 };
+            const SIDE = { x: 264, w: 200 };
+            let drag = null, time = 0;
+
+            function updateTexture() {
+                const m = mousePos();
+                const tx = Math.floor((m.x - BIG.x) / BIG.s), ty = Math.floor((m.y - BIG.y) / BIG.s);
+                const layer = layers[selected];
+                if (mousePressed(0) && layer && tx >= 0 && ty >= 0 && tx < TILE && ty < TILE)
+                    drag = { tx, ty, layer, from: { ...layer.p }, moved: false };
+                if (!mouseDown(0)) drag = null;
+                if (!drag || (!drag.moved && tx === drag.tx && ty === drag.ty)) return;
+                if (!drag.moved) remember();
+                drag.moved = true;
+                const { move, params } = SHAPES[drag.layer.shape];
+                const range = (key) => params.find((d) => d.key === key);
+                // Move all points by the same step, so capsules and lines keep their shape.
+                [tx - drag.tx, ty - drag.ty].forEach((want, axis) => {
+                    let by = want;
+                    for (const pair of move) {
+                        const d = range(pair[axis]);
+                        by = Math.max(d.min - drag.from[d.key], Math.min(d.max - drag.from[d.key], by));
+                    }
+                    for (const pair of move) drag.layer.p[pair[axis]] = drag.from[pair[axis]] + by;
+                });
+                redraw();
+                buildParams();
+            }
+
+            function checker(x, y, cols, rows, s) {
+                for (let j = 0; j < rows; j++)
+                    for (let i = 0; i < cols; i++)
+                        drawRect(vec2(x + i * s, y + j * s), vec2(s, s), (i + j) % 2 ? "#1b1b29" : "#232334");
+            }
+
+            function renderTexture() {
+                const label = (t, x, y) => drawText(t, vec2(x, y), { color: "#a6adc8", size: 7 });
+                const size = TILE * BIG.s;
+
+                label("Drag to move the selected shape", BIG.x, BIG.y - 13);
+                checker(BIG.x, BIG.y, TILE, TILE, BIG.s);
+                drawSprite(texture, vec2(BIG.x, BIG.y), vec2(size, size));
+                drawRectOutline(vec2(BIG.x, BIG.y), vec2(size, size), "#45475a");
+
+                label("As a tile", SIDE.x, BIG.y - 13);
+                for (let j = 0; j < 4; j++)
+                    for (let i = 0; i < 6; i++)
+                        drawSprite(texture, vec2(SIDE.x + i * 32, BIG.y + j * 32), vec2(32, 32));
+
+                label("As a sprite", SIDE.x, BIG.y + 137);
+                const top = BIG.y + 150, floor = top + 58;
+                drawRect(vec2(SIDE.x, top), vec2(192, 74), "#2a2f4a");
+                drawRect(vec2(SIDE.x, floor), vec2(192, 16), "#3a3a48");
+                const t = (time * 0.35) % 2, right = t < 1;
+                const x = SIDE.x + 8 + (right ? t : 2 - t) * 144;
+                const hop = Math.abs(Math.sin(time * 6)) * 14;
+                drawRect(vec2(x + 6 + hop / 4, floor + 1), vec2(20 - hop / 2, 3), "rgba(0,0,0,0.35)");
+                drawSprite(texture, vec2(x, floor - 30 - hop), vec2(32, 32), { flipX: !right });
+            }
+
+            // ─── Start ───────────────────────────────────────────────────────
+            bindAction("left", ["ArrowLeft", "KeyA"]);
+            bindAction("right", ["ArrowRight", "KeyD"]);
+            bindAction("up", ["ArrowUp", "KeyW"]);
+            bindAction("down", ["ArrowDown", "KeyS"]);
+            bindAction("new", "KeyR");
+
+            newWorld();
+            layers = PRESETS.Grass();
+            selected = layers.length - 1;
+            try {
+                if (location.hash.length > 1) restore(decodeURIComponent(location.hash.slice(1)));
+            } catch {
+                // Not one of our links: keep the grass.
+            }
+            refresh();
+
+            engineStart({
+                parent: $("canvas-container"),
+                scaleMode: "fit",
+                size: { width: W, height: H },
+                pixelated: true,
+                update(dt) {
+                    time += dt;
+                    if (view === "texture") return updateTexture();
+                    if (actionPressed("new")) {
+                        newWorld();
+                        redraw();
+                    }
+                    updateWorld(dt);
+                },
+                render() {
+                    clear("#11111b");
+                    if (view === "texture") renderTexture();
+                    else if (map) renderWorld();
+                },
+            });
+
+            addTouchControls({
+                left: "ArrowLeft",
+                right: "ArrowRight",
+                up: "ArrowUp",
+                down: "ArrowDown",
+                buttons: [{ id: "new", label: "NEW", keys: "KeyR" }],
+            });
+        </script>
+    </body>
+</html>
