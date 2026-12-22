@@ -95,46 +95,22 @@ export class Color {
         return this.toHex();
     }
 
-    /** Cache of parsed hex/rgba color strings to Color instances. */
+    /** Cache of parsed color strings to Color instances (oldest dropped past a limit). */
     private static hexCache = new Map<string, Color>();
 
-    /** Parse a hex string ("#rgb", "#rrggbb", "#rrggbbaa") or "rgba(...)" into a Color. */
+    /**
+     * Parse a colour string into a Color: "#rgb", "#rrggbb", "#rrggbbaa",
+     * "rgb(...)"/"rgba(...)", "hsl(...)"/"hsla(...)", or any other CSS colour
+     * the browser understands (named colours like "tomato").
+     */
     static fromHex(hex: string): Color {
         const cached = Color.hexCache.get(hex);
         if (cached) return cached;
-
-        let parsed: Color;
-        // Handle rgba(r,g,b,a) format
-        let m = hex.match(
-            /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/,
-        );
-        if (m) {
-            parsed = new Color(
-                parseInt(m[1]) / 255,
-                parseInt(m[2]) / 255,
-                parseInt(m[3]) / 255,
-                m[4] !== undefined ? parseFloat(m[4]) : 1,
-            );
-        } else {
-            // Handle hex format (#rgb, #rrggbb, #rrggbbaa)
-            const cleanHex = hex.replace("#", "");
-            let expandedHex = cleanHex;
-            if (cleanHex.length === 3) {
-                expandedHex = cleanHex[0] + cleanHex[0] + cleanHex[1] + cleanHex[1] + cleanHex[2] + cleanHex[2];
-            }
-            const r = parseInt(expandedHex.substring(0, 2), 16) / 255;
-            const g = parseInt(expandedHex.substring(2, 4), 16) / 255;
-            const b = parseInt(expandedHex.substring(4, 6), 16) / 255;
-            const a =
-                expandedHex.length === 8 ? parseInt(expandedHex.substring(6, 8), 16) / 255 : 1;
-            parsed = new Color(
-                isNaN(r) ? 0 : r,
-                isNaN(g) ? 0 : g,
-                isNaN(b) ? 0 : b,
-                isNaN(a) ? 1 : a,
-            );
+        const parsed = parseColor(hex) ?? parseColor(cssColor(hex)) ?? badColor(hex);
+        if (Color.hexCache.size >= COLOR_CACHE_LIMIT) {
+            // Strings built per frame shouldn't grow the cache forever.
+            Color.hexCache.delete(Color.hexCache.keys().next().value!);
         }
-
         Color.hexCache.set(hex, parsed);
         return parsed;
     }
@@ -186,6 +162,62 @@ export class Color {
     static hsl(h: number, s: number, l: number, a?: number): Color {
         return Color.fromHSL(h, s / 100, l / 100, a);
     }
+}
+
+const COLOR_CACHE_LIMIT = 512;
+let colorCanvasCtx: CanvasRenderingContext2D | null | undefined;
+let warnedBadColor = false;
+
+function parseColor(str: string | null): Color | null {
+    if (!str) return null;
+    let m = str.match(/^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+    if (m) {
+        let h = m[1];
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        const n = (i: number) => parseInt(h.substring(i, i + 2), 16) / 255;
+        return new Color(n(0), n(2), n(4), h.length === 8 ? n(6) : 1);
+    }
+    m = str.match(/^rgba?\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\s*\)$/);
+    if (m) {
+        return new Color(
+            +m[1] / 255,
+            +m[2] / 255,
+            +m[3] / 255,
+            m[4] !== undefined ? +m[4] : 1,
+        );
+    }
+    m = str.match(/^hsla?\(\s*([\d.]+)(?:deg)?,\s*([\d.]+)%,\s*([\d.]+)%(?:,\s*([\d.]+))?\s*\)$/);
+    if (m) {
+        return Color.fromHSL(+m[1], +m[2] / 100, +m[3] / 100, m[4] !== undefined ? +m[4] : 1);
+    }
+    return null;
+}
+
+/** Let the browser normalise a CSS colour ("tomato" -> "#ff6347"). Null outside a DOM. */
+function cssColor(str: string): string | null {
+    if (colorCanvasCtx === undefined) {
+        colorCanvasCtx =
+            typeof document !== "undefined"
+                ? (document.createElement("canvas").getContext?.("2d") ?? null)
+                : null;
+    }
+    const ctx = colorCanvasCtx;
+    if (!ctx) return null;
+    // Two different sentinels: an invalid string leaves fillStyle unchanged.
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = str;
+    const a = String(ctx.fillStyle);
+    ctx.fillStyle = "#fff";
+    ctx.fillStyle = str;
+    return a === String(ctx.fillStyle) ? a : null;
+}
+
+function badColor(str: string): Color {
+    if (!warnedBadColor) {
+        warnedBadColor = true;
+        console.warn(`[tinyts] Unrecognised colour "${str}", using black.`);
+    }
+    return new Color(0, 0, 0, 1);
 }
 
 /** Shorthand for Color.rgb(). Create a Color from 0-255 RGB values. */
