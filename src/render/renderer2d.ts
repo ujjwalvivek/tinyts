@@ -1,5 +1,4 @@
 import { vec2, type Vec2 } from "../core/math";
-import { type CanvasManager } from "../core/canvas";
 import { activeEngine } from "../core/engine";
 import type { Color } from "./color";
 import type {
@@ -11,139 +10,57 @@ import type {
     PostProcessingConfig,
 } from "./types";
 import { preloadDefaultFontFace } from "./font";
-import { WebGL2Renderer, probeWebGL2 } from "./rendererWebGL2";
-import { WebGPURenderer } from "./rendererWebGPU";
+import type { RendererBackend } from "./types";
 import { Canvas2DRenderer } from "./rendererCanvas2d";
 
 /**
- * Create and configure the rendering backend.
+ * Create the renderer: try each backend in order, then Canvas2D.
  * @param canvas - Target canvas element.
- * @param options - Backend preferences and canvas manager.
+ * @param options - Backends to try, canvas manager and post-processing.
  */
 export function createRenderer(
     canvas: HTMLCanvasElement,
     options: {
-        webgl: boolean;
-        webgpu: boolean;
-        canvasManager: CanvasManager;
+        backends: readonly RendererBackend[];
         post?: PostProcessingConfig;
     },
-): {
-    renderer: Renderer;
-    overlayCanvas: HTMLCanvasElement | null;
-    removeResizeListener: (() => void) | null;
-} {
+): Renderer {
     preloadDefaultFontFace();
-    const { canvasManager } = options;
-
-    if (options.webgpu) {
-        if ((navigator as Navigator & { gpu?: unknown }).gpu) {
-            const overlay = document.createElement("canvas");
-            overlay.style.cssText = "position:absolute;pointer-events:none;";
-            overlay.getContext("2d")!.imageSmoothingEnabled = false;
-            if (canvas.parentElement) {
-                canvas.parentElement.appendChild(overlay);
-            }
-            syncOverlayCanvas(overlay, canvas, canvasManager);
-
+    const { backends } = options;
+    const build = (from: number): Renderer => {
+        for (let i = from; i < backends.length; i++) {
+            const backend = backends[i];
             try {
-                const webgpuRenderer = new WebGPURenderer(
-                    canvas,
-                    overlay.getContext("2d")!,
-                );
-                webgpuRenderer.setPostProcessing(options.post);
-                const removeResizeListener = canvasManager.addResizeListener(
-                    () => {
-                        syncOverlayCanvas(overlay, canvas, canvasManager);
-                    },
-                );
-                return {
-                    renderer: webgpuRenderer,
-                    overlayCanvas: overlay,
-                    removeResizeListener,
-                };
+                if (!backend.isAvailable()) {
+                    console.warn(`[tinyts] ${backend.name} unavailable, trying the next renderer`);
+                    continue;
+                }
+                return backend.create(canvas, () => build(i + 1));
             } catch (err) {
-                console.warn("[tinyts] WebGPU init failed:", err);
-                overlay.remove();
-            }
-        } else {
-            console.warn(
-                "[tinyts] WebGPU requested but navigator.gpu is unavailable",
-            );
-        }
-    }
-
-    if (options.webgl) {
-        // Probe shaders first, BEFORE creating a WebGL context on the real canvas
-        if (!probeWebGL2()) {
-            console.warn(
-                "[tinyts] WebGL2 shader probe failed - falling back to Canvas2D",
-            );
-        } else {
-            const overlay = document.createElement("canvas");
-            overlay.style.cssText = "position:absolute;pointer-events:none;";
-            overlay.getContext("2d")!.imageSmoothingEnabled = false;
-            if (canvas.parentElement) {
-                canvas.parentElement.appendChild(overlay);
-            }
-            syncOverlayCanvas(overlay, canvas, canvasManager);
-
-            try {
-                const webglRenderer = new WebGL2Renderer(
-                    canvas,
-                    overlay.getContext("2d")!,
-                );
-                webglRenderer.setPostProcessing(options.post);
-                const removeResizeListener = canvasManager.addResizeListener(
-                    () => {
-                        syncOverlayCanvas(overlay, canvas, canvasManager);
-                    },
-                );
-                return {
-                    renderer: webglRenderer,
-                    overlayCanvas: overlay,
-                    removeResizeListener,
-                };
-            } catch (err) {
-                console.warn("[tinyts] WebGL2 init failed:", err);
-                overlay.remove();
+                console.warn(`[tinyts] ${backend.name} init failed:`, err);
             }
         }
-    }
-
-    // Canvas2D fallback for any non-WebGL or WebGL-failed path.
-    // If the canvas has a stale WebGL context (WebGL2Renderer constructor
-    // created it before throwing), `getContext('2d')` returns null.
-    // In that case we replace the canvas in the DOM with a fresh one.
-    let fallbackCanvas = canvas;
-    if (!fallbackCanvas.getContext("2d")) {
-        fallbackCanvas = document.createElement("canvas");
-        fallbackCanvas.width = canvas.width;
-        fallbackCanvas.height = canvas.height;
-        fallbackCanvas.style.cssText = canvas.style.cssText;
-        if (canvas.parentElement) {
-            canvas.parentElement.replaceChild(fallbackCanvas, canvas);
-        }
-    }
-
-    const r = new Canvas2DRenderer(fallbackCanvas);
-    r.setPostProcessing(options.post);
-    return { renderer: r, overlayCanvas: null, removeResizeListener: null };
+        return createCanvas2D(canvas);
+    };
+    const renderer = build(0);
+    renderer.setPostProcessing(options.post);
+    return renderer;
 }
 
-function syncOverlayCanvas(
-    overlay: HTMLCanvasElement,
-    canvas: HTMLCanvasElement,
-    canvasManager: CanvasManager,
-): void {
-    overlay.width = canvasManager.backingWidth;
-    overlay.height = canvasManager.backingHeight;
-    overlay.style.width = canvas.style.width;
-    overlay.style.height = canvas.style.height;
-    overlay.style.left = canvas.style.left;
-    overlay.style.top = canvas.style.top;
-    overlay.style.imageRendering = canvas.style.imageRendering;
-    overlay.getContext("2d")!.imageSmoothingEnabled = false;
+/**
+ * Canvas2D, the last fallback. If a failed GPU renderer left a WebGL context
+ * on the canvas, `getContext('2d')` returns null, so a fresh canvas replaces it.
+ */
+function createCanvas2D(canvas: HTMLCanvasElement): Renderer {
+    let target = canvas;
+    if (!target.getContext("2d")) {
+        target = document.createElement("canvas");
+        target.width = canvas.width;
+        target.height = canvas.height;
+        target.style.cssText = canvas.style.cssText;
+        canvas.parentElement?.replaceChild(target, canvas);
+    }
+    return new Canvas2DRenderer(target);
 }
 
 function getRenderer(): Renderer {

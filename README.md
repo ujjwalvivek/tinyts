@@ -153,7 +153,7 @@ Follow these steps to scaffold a project from scratch:
 | -------------------- | --------------------------------------------------------------------------- |
 | Overall Architecture | Singleton-free, instance-bound, clean module boundaries                     |
 | Game Loop            | Fixed-timestep with accumulator, alpha interpolation, frame clamping        |
-| Rendering            | Unified interface, optional WebGPU, WebGL2 batcher, Canvas2D fallback       |
+| Rendering            | Unified interface, WebGPU → WebGL2 → Canvas2D, pick your own mix           |
 | Input                | Bitmask state tracking, action mapping, gamepad, touch, keyboard and mouse  |
 | Audio                | Full ADSR synth, voice stealing, groups, spatial audio, sequencer           |
 | Physics              | Swept AABB, tilemap collision, spatial grid, verlet    |
@@ -166,10 +166,10 @@ TinyTS implements a highly disciplined engine design thats fun to work with:
 - **Zero memory leaks on restart** - `engineStop()` truly dismantles everything.
 - **Embeddable** - can run inside an iframe or component without polluting the host page.
 - **Quad batching** - 8192-quad batch buffer with pre-built index buffer
-- **High-Performance WebGPU backend** - opt in with `webgpu: true`; utilizes instanced rendering and a texture atlas. Falls back through WebGL2/Canvas2D when unavailable
+- **Renderer chain** - tries WebGPU (instanced rendering and a texture atlas), then WebGL2, then Canvas2D. Import `@ujjwalvivek/tinyts/core` and pick renderers to ship less
 - **State-cached uniforms** - texture, shape, and shape params are tracked to avoid redundant GL calls
 - **GPU-batched lines** - `drawLine()` renders through the WebGL2 batcher as transformed quads
-- **Canvas2D overlay** - text and debug overlays use a synchronized Canvas2D layer
+- **GPU text** - text is drawn from a glyph atlas inside the batch, so it layers with sprites
 - **Sprite batching** - rotated/flipped sprites are pre-transformed on CPU and batched, avoiding per-sprite draw calls
 - **Renderer stats** - `getRendererStats()` and the debug overlay expose draw calls, batch flushes, switches, quads, and overlay calls
 - **Default font** - ships and loads the MIT-licensed TinyTS font from `dist/font/tinyTS.woff2`
@@ -212,7 +212,7 @@ npm run serve      # Start a local HTTP utility server to test examples
 | Mobile browser with touch                               | ✅ Yes, on-screen touch controls work          |
 | Gamepad support                                         | ✅ Yes, with deadzone                          |
 | WebGPU/WebGL2 not available                             | ✅ Yes, auto-falls back to Canvas2D            |
-| Mix Canvas2D calls with engine rendering                | ✅ Yes, `getContext()` exposes the raw context |
+| Mix Canvas2D calls with engine rendering                | ✅ Yes, `getContext()` exposes the raw context on Canvas2D |
 
 ### Runs Everywhere?
 

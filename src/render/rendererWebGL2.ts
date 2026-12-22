@@ -1,9 +1,12 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
 import { Color } from "./color";
-import { defaultTextFont, ensureDefaultFontFace } from "./font";
+import { ensureDefaultFontFace } from "./font";
+import { layoutText, type VersionedCanvas } from "./glyphAtlas";
+import { vec2 } from "../core/math";
 import type {
     Renderer,
+    RendererBackend,
     SpriteOptions,
     TextOptions,
     FrameBuffer,
@@ -89,7 +92,8 @@ void main() {
   }
 
   if (base.a < 0.0039) discard;
-  fragColor = base;
+  // The blend func expects premultiplied alpha; colours and textures are straight.
+  fragColor = vec4(base.rgb * base.a, base.a);
 }`;
 
 const POST_VS = `#version 300 es
@@ -203,6 +207,12 @@ const FLOATS_PER_VERT = 8;
 const VERTS_PER_QUAD = 4;
 const FLOATS_PER_QUAD = FLOATS_PER_VERT * VERTS_PER_QUAD;
 
+// Scratch values for drawing glyphs, so text allocates nothing per character.
+const WHITE_TEXT = new Color(1, 1, 1, 1);
+const GLYPH_POS = vec2();
+const GLYPH_SIZE = vec2();
+const GLYPH_OPTS: SpriteOptions = {};
+
 type GLFrameBuffer = Required<Pick<FrameBuffer, "texture" | "fbo" | "width" | "height">>;
 
 function compileShader(
@@ -268,7 +278,6 @@ export class WebGL2Renderer implements Renderer {
     /** The WebGL2 rendering context. */
     readonly gl: WebGL2RenderingContext;
 
-    private overlay: CanvasRenderingContext2D;
     private program: WebGLProgram;
     private vao: WebGLVertexArrayObject;
     private buffer: WebGLBuffer;
@@ -289,6 +298,10 @@ export class WebGL2Renderer implements Renderer {
     private sceneBuffer: GLFrameBuffer | null = null;
     private bloomA: GLFrameBuffer | null = null;
     private bloomB: GLFrameBuffer | null = null;
+    /** Framebuffer currently drawn into, or null for the screen. */
+    private boundFrameBuffer: FrameBuffer | null = null;
+    /** Texture versions uploaded for canvases that change (glyph atlases). */
+    private texVersions = new WeakMap<object, number>();
     /** Framebuffers made with createFrameBuffer, freed by destroy(). */
     private userFrameBuffers = new Set<FrameBuffer>();
     private frameIndex = 0;
@@ -360,27 +373,24 @@ export class WebGL2Renderer implements Renderer {
 
     private viewWidth: number;
     private viewHeight: number;
-    private overlayScaleX: number;
-    private overlayScaleY: number;
+    private backingScaleX: number;
+    private backingScaleY: number;
 
     /**
      * Create a WebGL2 renderer.
      * @param canvas - Target canvas element.
-     * @param overlayCtx - Canvas2D context for overlay drawing.
      */
     constructor(
         canvas: HTMLCanvasElement,
-        overlayCtx: CanvasRenderingContext2D,
     ) {
         this.canvas = canvas;
-        this.overlay = overlayCtx;
         const state = getCanvasState();
         this.viewWidth =
             state?.canvas === canvas ? state.logicalWidth : canvas.width;
         this.viewHeight =
             state?.canvas === canvas ? state.logicalHeight : canvas.height;
-        this.overlayScaleX = state?.canvas === canvas ? state.backingScaleX : 1;
-        this.overlayScaleY = state?.canvas === canvas ? state.backingScaleY : 1;
+        this.backingScaleX = state?.canvas === canvas ? state.backingScaleX : 1;
+        this.backingScaleY = state?.canvas === canvas ? state.backingScaleY : 1;
 
         const gl = canvas.getContext("webgl2", {
             alpha: false,
@@ -590,9 +600,19 @@ export class WebGL2Renderer implements Renderer {
         img: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
     ): WebGLTexture {
         let tex = this.texCache.get(img);
+        const version = (img as VersionedCanvas).tinytsVersion;
         if (!tex) {
             tex = this.uploadTexture(img);
             this.texCache.set(img, tex);
+            if (version !== undefined) this.texVersions.set(img, version);
+        } else if (version !== undefined && this.texVersions.get(img) !== version) {
+            // The canvas changed (a glyph was added): draw what's queued, then re-upload.
+            this.flush();
+            const gl = this.gl;
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            this.currentTex = null;
+            this.texVersions.set(img, version);
         }
         return tex;
     }
@@ -798,8 +818,8 @@ export class WebGL2Renderer implements Renderer {
         if (state?.canvas === this.canvas) {
             this.viewWidth = state.logicalWidth;
             this.viewHeight = state.logicalHeight;
-            this.overlayScaleX = state.backingScaleX;
-            this.overlayScaleY = state.backingScaleY;
+            this.backingScaleX = state.backingScaleX;
+            this.backingScaleY = state.backingScaleY;
             gl.viewport(0, 0, state.backingWidth, state.backingHeight);
             gl.uniform2f(this.uViewSize, this.viewWidth, this.viewHeight);
             gl.uniform2f(
@@ -817,7 +837,6 @@ export class WebGL2Renderer implements Renderer {
         this.camPosY = this.viewHeight / 2;
         this.camZoom = 1;
         gl.uniform3f(this.uCamera, this.camPosX, this.camPosY, this.camZoom);
-        this.resetOverlayTransform();
         this.ensurePostBuffers();
         if (this.isPostEnabled() && this.sceneBuffer) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneBuffer.fbo);
@@ -837,26 +856,6 @@ export class WebGL2Renderer implements Renderer {
         this.currentTex = null;
         this.currentUseTex = -1;
         this.currentShape = -1;
-        this.resetOverlayTransform();
-    }
-
-    private resetOverlayTransform(): void {
-        this.overlay.setTransform(
-            this.overlayScaleX,
-            0,
-            0,
-            this.overlayScaleY,
-            0,
-            0,
-        );
-        this.overlay.imageSmoothingEnabled = false;
-    }
-
-    private applyCameraToOverlay(): void {
-        this.resetOverlayTransform();
-        this.overlay.translate(this.viewWidth / 2, this.viewHeight / 2);
-        this.overlay.scale(this.camZoom, this.camZoom);
-        this.overlay.translate(-this.camPosX, -this.camPosY);
     }
 
     /** Clear the screen with a color. */
@@ -866,17 +865,6 @@ export class WebGL2Renderer implements Renderer {
         const gl = this.gl;
         gl.clearColor(c.r, c.g, c.b, c.a);
         gl.clear(gl.COLOR_BUFFER_BIT);
-
-        // Clear Canvas2D overlay (used by text)
-        this.overlay.save();
-        this.overlay.setTransform(1, 0, 0, 1, 0, 0);
-        this.overlay.clearRect(
-            0,
-            0,
-            this.overlay.canvas.width,
-            this.overlay.canvas.height,
-        );
-        this.overlay.restore();
     }
 
     /** Return the WebGL2 rendering context. */
@@ -1209,9 +1197,15 @@ export class WebGL2Renderer implements Renderer {
     bindFrameBuffer(fb: FrameBuffer | null): void {
         this.flush();
         const gl = this.gl;
+        this.boundFrameBuffer = fb && fb.fbo ? fb : null;
         if (fb && fb.fbo) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, fb.fbo);
             gl.viewport(0, 0, fb.width, fb.height);
+        } else if (this.isPostEnabled() && this.sceneBuffer) {
+            // Back to the post-processing scene buffer, not straight to the screen.
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneBuffer.fbo);
+            gl.viewport(0, 0, this.sceneBuffer.width, this.sceneBuffer.height);
+            gl.uniform2f(this.uViewSize, this.viewWidth, this.viewHeight);
         } else {
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1434,10 +1428,13 @@ export class WebGL2Renderer implements Renderer {
             cy + y2, // TL
             cx + x3,
             cy + y3, // TR
+            // Image textures are stored top row first, so the quad's top edge
+            // (the "BL"/"BR" corners, y = -hh) takes v0. Swapped here so sprites
+            // aren't drawn upside down; framebuffers (bottom-up) use addQuad.
             u0,
-            v0,
-            u1,
             v1,
+            u1,
+            v0,
             r,
             g,
             b,
@@ -1454,7 +1451,7 @@ export class WebGL2Renderer implements Renderer {
         this.currentTex = tex;
     }
 
-    // ─── Lines and Canvas2D text overlay ──────
+    // ─── Lines and text ──────
 
     /** Draw a line between two points. */
     drawLine(
@@ -1496,21 +1493,34 @@ export class WebGL2Renderer implements Renderer {
         );
     }
 
-    /** Draw text at a position. */
+    /** Draw text at a position, as glyph sprites so it layers like everything else. */
     drawText(text: string, pos: Vec2, options?: TextOptions): void {
-        this.flush();
-        this.stats.overlayTextCalls++;
         ensureDefaultFontFace();
-        const size = options?.size ?? 16;
-        this.applyCameraToOverlay();
-        this.overlay.fillStyle = options?.color
+        const color = options?.color
             ? options.color instanceof Color
-                ? options.color.toString()
-                : options.color
-            : "#fff";
-        this.overlay.font = options?.font ?? defaultTextFont(size);
-        this.overlay.textAlign = options?.align ?? "left";
-        this.overlay.textBaseline = options?.baseline ?? "top";
-        this.overlay.fillText(text, pos.x, pos.y);
+                ? options.color
+                : Color.fromHex(options.color)
+            : WHITE_TEXT;
+        // Screen pixels per logical pixel; framebuffers draw at 1:1.
+        const pixelScale = this.boundFrameBuffer
+            ? this.camZoom
+            : Math.max(this.backingScaleX, this.backingScaleY) * this.camZoom;
+        layoutText(text, pos.x, pos.y, options, pixelScale, (q) => {
+            GLYPH_POS.set(q.x, q.y);
+            GLYPH_SIZE.set(q.w, q.h);
+            GLYPH_OPTS.sourceX = q.sx;
+            GLYPH_OPTS.sourceY = q.sy;
+            GLYPH_OPTS.sourceWidth = q.sw;
+            GLYPH_OPTS.sourceHeight = q.sh;
+            GLYPH_OPTS.color = color;
+            this.drawSprite(q.image, GLYPH_POS, GLYPH_SIZE, GLYPH_OPTS);
+        });
     }
 }
+
+/** WebGL2 batched renderer, for `EngineConfig.renderers`. */
+export const webgl2Renderer: RendererBackend = {
+    name: "webgl2",
+    isAvailable: probeWebGL2,
+    create: (canvas) => new WebGL2Renderer(canvas),
+};

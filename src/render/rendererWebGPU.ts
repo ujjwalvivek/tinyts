@@ -1,16 +1,18 @@
 import type { Vec2 } from "../core/math";
 import { getCanvasState } from "../core/canvas";
 import { Color } from "./color";
-import { defaultTextFont, ensureDefaultFontFace } from "./font";
+import { ensureDefaultFontFace } from "./font";
+import { layoutText, type VersionedCanvas } from "./glyphAtlas";
+import { vec2 } from "../core/math";
 import type {
     FrameBuffer,
     Renderer,
+    RendererBackend,
     RendererStats,
     SpriteOptions,
     TextOptions,
     PostProcessingConfig,
 } from "./types";
-import { WebGL2Renderer } from "./rendererWebGL2";
 import { Canvas2DRenderer } from "./rendererCanvas2d";
 
 type GPUAny = any;
@@ -156,7 +158,8 @@ fn fs(input: VOut) -> @location(0) vec4f {
   }
 
   if (base.a < 0.0039) { discard; }
-  return base;
+  // The blend state expects premultiplied alpha; colours and textures are straight.
+  return vec4f(base.rgb * base.a, base.a);
 }
 `;
 
@@ -283,9 +286,28 @@ fn fs(input: VOut) -> @location(0) vec4f {
   return vec4f(clamp(color, vec3f(0.0), vec3f(1.0)), 1.0);
 }`;
 
+// Scratch values for drawing glyphs, so text allocates nothing per character.
+const WHITE_TEXT = new Color(1, 1, 1, 1);
+const GLYPH_POS = vec2();
+const GLYPH_SIZE = vec2();
+const GLYPH_OPTS: SpriteOptions = {};
+
+/** A framebuffer's GPU texture and the atlas area it is copied into for drawing. */
+interface WebGPUFrameBuffer {
+    texture: GPUAny;
+    view: GPUAny;
+    region: AtlasRegion;
+    /** Stand-in "image" so drawSprite finds the region. */
+    image: { width: number; height: number; _tinytsAtlasRegion: AtlasRegion };
+}
+
 // Helpers
 
 interface AtlasRegion {
+    /** The atlas texture this region lives in (a restarted engine has a new one). */
+    atlas?: GPUAny;
+    /** `tinytsVersion` of the canvas when it was uploaded. */
+    version?: number;
     x: number;
     y: number;
     w: number;
@@ -319,7 +341,8 @@ export class WebGPURenderer implements Renderer {
 
     // Private state
 
-    private overlay: CanvasRenderingContext2D;
+    private frameBuffers = new Map<FrameBuffer, WebGPUFrameBuffer>();
+    private boundFrameBuffer: WebGPUFrameBuffer | null = null;
     private fallback: Renderer | null = null;
 
     // GPU objects
@@ -379,8 +402,8 @@ export class WebGPURenderer implements Renderer {
     // Camera / viewport (updated each frame)
     private viewWidth = 640;
     private viewHeight = 360;
-    private overlayScaleX = 1;
-    private overlayScaleY = 1;
+    private backingScaleX = 1;
+    private backingScaleY = 1;
     private camPosX = 320;
     private camPosY = 180;
     private camZoom = 1;
@@ -397,19 +420,22 @@ export class WebGPURenderer implements Renderer {
 
     // Constructor
 
+    /** Builds the renderer to use if WebGPU can't start (the rest of the chain). */
+    private readonly next: () => Renderer;
+
     constructor(
         canvas: HTMLCanvasElement,
-        overlayCtx: CanvasRenderingContext2D,
+        next: () => Renderer = () => new Canvas2DRenderer(canvas),
     ) {
         this.canvas = canvas;
-        this.overlay = overlayCtx;
+        this.next = next;
         const state = getCanvasState();
         this.viewWidth =
             state?.canvas === canvas ? state.logicalWidth : canvas.width;
         this.viewHeight =
             state?.canvas === canvas ? state.logicalHeight : canvas.height;
-        this.overlayScaleX = state?.canvas === canvas ? state.backingScaleX : 1;
-        this.overlayScaleY = state?.canvas === canvas ? state.backingScaleY : 1;
+        this.backingScaleX = state?.canvas === canvas ? state.backingScaleX : 1;
+        this.backingScaleY = state?.canvas === canvas ? state.backingScaleY : 1;
         void this.init();
     }
 
@@ -483,9 +509,10 @@ export class WebGPURenderer implements Renderer {
         );
 
         // Atlas texture
+        // Same format as the canvas, so framebuffer textures can be copied in.
         this.atlasTexture = this.device.createTexture({
             size: [ATLAS_SIZE, ATLAS_SIZE],
-            format: "rgba8unorm",
+            format: this.format,
             usage:
                 GPU_TEXTURE_USAGE.TEXTURE_BINDING |
                 GPU_TEXTURE_USAGE.COPY_DST |
@@ -586,10 +613,10 @@ export class WebGPURenderer implements Renderer {
         this.warnUnavailable(reason);
         if (this.fallback) return;
         try {
-            this.fallback = new WebGL2Renderer(this.canvas, this.overlay);
+            this.fallback = this.next();
             this.fallback.setPostProcessing(this.postConfig);
         } catch (err) {
-            console.warn("[tinyts] WebGPU WebGL2 fallback failed:", err);
+            console.warn("[tinyts] WebGPU fallback failed:", err);
             if (this.canvas.getContext("2d")) {
                 this.fallback = new Canvas2DRenderer(this.canvas);
                 this.fallback.setPostProcessing(this.postConfig);
@@ -614,8 +641,8 @@ export class WebGPURenderer implements Renderer {
         if (state?.canvas === this.canvas) {
             this.viewWidth = state.logicalWidth;
             this.viewHeight = state.logicalHeight;
-            this.overlayScaleX = state.backingScaleX;
-            this.overlayScaleY = state.backingScaleY;
+            this.backingScaleX = state.backingScaleX;
+            this.backingScaleY = state.backingScaleY;
             this.configureIfNeeded(state.backingWidth, state.backingHeight);
         }
 
@@ -628,7 +655,6 @@ export class WebGPURenderer implements Renderer {
         this.commandEncoder = null;
         this.pass = null;
 
-        this.resetOverlayTransform();
     }
 
     end(): void {
@@ -652,7 +678,6 @@ export class WebGPURenderer implements Renderer {
             this.commandEncoder = null;
         }
         this.frameTextureView = null;
-        this.resetOverlayTransform();
     }
 
     clear(color: string | Color): void {
@@ -685,17 +710,6 @@ export class WebGPURenderer implements Renderer {
                 },
             ],
         });
-
-        // Clear Canvas2D overlay
-        this.overlay.save();
-        this.overlay.setTransform(1, 0, 0, 1, 0, 0);
-        this.overlay.clearRect(
-            0,
-            0,
-            this.overlay.canvas.width,
-            this.overlay.canvas.height,
-        );
-        this.overlay.restore();
     }
 
     // Renderer interface: queries
@@ -726,7 +740,6 @@ export class WebGPURenderer implements Renderer {
         this.camPosX = pos.x;
         this.camPosY = pos.y;
         this.camZoom = zoom;
-        this.applyCameraToOverlay();
     }
 
     resetTransform(): void {
@@ -737,15 +750,37 @@ export class WebGPURenderer implements Renderer {
         this.camPosX = this.viewWidth / 2;
         this.camPosY = this.viewHeight / 2;
         this.camZoom = 1;
-        this.resetOverlayTransform();
     }
 
-    // Renderer interface: framebuffers (stubs)
+    // Renderer interface: framebuffers
+    // A framebuffer is a texture of its own while drawn into, and is copied into
+    // a reserved atlas area when unbound, so it draws like any other sprite.
 
     createFrameBuffer(width: number, height: number): FrameBuffer {
         if (this.fallback)
             return this.fallback.createFrameBuffer(width, height);
-        return { width, height };
+        const fb: FrameBuffer = { width, height };
+        if (!this.ready) return fb;
+        const region = this.reserveRegion(width, height);
+        if (!region) {
+            console.warn("[tinyts] WebGPU texture atlas full, framebuffer can't be drawn");
+            return fb;
+        }
+        const texture = this.device.createTexture({
+            size: [width, height],
+            format: this.format,
+            usage:
+                GPU_TEXTURE_USAGE.RENDER_ATTACHMENT |
+                GPU_TEXTURE_USAGE.COPY_SRC,
+        });
+        fb.gpuTexture = texture;
+        this.frameBuffers.set(fb, {
+            texture,
+            view: texture.createView(),
+            region,
+            image: { width, height, _tinytsAtlasRegion: region },
+        });
+        return fb;
     }
 
     bindFrameBuffer(fb: FrameBuffer | null): void {
@@ -753,7 +788,34 @@ export class WebGPURenderer implements Renderer {
             this.fallback.bindFrameBuffer(fb);
             return;
         }
-        // WebGPU framebuffer support is not yet implemented.
+        const next = (fb && this.frameBuffers.get(fb)) || null;
+        if (!this.ready || next === this.boundFrameBuffer) {
+            this.boundFrameBuffer = next;
+            return;
+        }
+        // Finish what was drawn so far, so the next target starts clean.
+        this.flush();
+        if (this.pass) {
+            this.pass.end();
+            this.pass = null;
+        }
+        const done = this.boundFrameBuffer;
+        if (done) {
+            this.commandEncoder ??= this.device.createCommandEncoder();
+            this.commandEncoder.copyTextureToTexture(
+                { texture: done.texture },
+                {
+                    texture: this.atlasTexture,
+                    origin: { x: done.region.x, y: done.region.y },
+                },
+                { width: done.region.w, height: done.region.h },
+            );
+        }
+        if (this.commandEncoder) {
+            this.device.queue.submit([this.commandEncoder.finish()]);
+            this.commandEncoder = null;
+        }
+        this.boundFrameBuffer = next;
     }
 
     drawFrameBuffer(
@@ -767,7 +829,11 @@ export class WebGPURenderer implements Renderer {
             this.fallback.drawFrameBuffer(fb, x, y, w, h);
             return;
         }
-        // WebGPU framebuffer support is not yet implemented.
+        const rec = this.frameBuffers.get(fb);
+        if (!rec || rec === this.boundFrameBuffer) return;
+        GLYPH_POS.set(x, y);
+        GLYPH_SIZE.set(w, h);
+        this.drawSprite(rec.image as unknown as CanvasImageSource, GLYPH_POS, GLYPH_SIZE);
     }
 
     // Renderer interface: draw primitives
@@ -1025,22 +1091,32 @@ export class WebGPURenderer implements Renderer {
         );
     }
 
+    /** Draw text at a position, as glyph sprites so it layers like everything else. */
     drawText(text: string, pos: Vec2, options?: TextOptions): void {
         if (this.fallback) {
             this.fallback.drawText(text, pos, options);
             return;
         }
+        if (!this.ready) return;
         ensureDefaultFontFace();
-        const sz = options?.size ?? 16;
-        this.overlay.font = options?.font ?? defaultTextFont(sz);
-        this.overlay.fillStyle =
-            options?.color instanceof Color
-                ? options.color.toRGBA()
-                : (options?.color ?? "#fff");
-        this.overlay.textAlign = options?.align ?? "left";
-        this.overlay.textBaseline = options?.baseline ?? "top";
-        this.overlay.fillText(text, pos.x, pos.y);
-        this.stats.overlayTextCalls++;
+        const color = options?.color
+            ? options.color instanceof Color
+                ? options.color
+                : Color.fromHex(options.color)
+            : WHITE_TEXT;
+        const pixelScale = this.boundFrameBuffer
+            ? this.camZoom
+            : Math.max(this.backingScaleX, this.backingScaleY) * this.camZoom;
+        layoutText(text, pos.x, pos.y, options, pixelScale, (q) => {
+            GLYPH_POS.set(q.x, q.y);
+            GLYPH_SIZE.set(q.w, q.h);
+            GLYPH_OPTS.sourceX = q.sx;
+            GLYPH_OPTS.sourceY = q.sy;
+            GLYPH_OPTS.sourceWidth = q.sw;
+            GLYPH_OPTS.sourceHeight = q.sh;
+            GLYPH_OPTS.color = color;
+            this.drawSprite(q.image, GLYPH_POS, GLYPH_SIZE, GLYPH_OPTS);
+        });
     }
 
     // Core: add instance to the ring buffer
@@ -1159,6 +1235,7 @@ export class WebGPURenderer implements Renderer {
     }
 
     private getRenderTargetView(): GPUAny {
+        if (this.boundFrameBuffer) return this.boundFrameBuffer.view;
         return this.isPostEnabled() && this.sceneTarget
             ? this.sceneTarget.view
             : this.frameTextureView;
@@ -1227,6 +1304,9 @@ export class WebGPURenderer implements Renderer {
         this.destroyPostTarget(this.bloomA);
         this.destroyPostTarget(this.bloomB);
         this.sceneTarget = this.bloomA = this.bloomB = null;
+        for (const rec of this.frameBuffers.values()) rec.texture.destroy?.();
+        this.frameBuffers.clear();
+        this.boundFrameBuffer = null;
         this.atlasTexture?.destroy?.();
         for (const buffer of [
             this.indexBuffer,
@@ -1506,7 +1586,12 @@ export class WebGPURenderer implements Renderer {
      * @returns The resolved AtlasRegion containing location and pre-calculated UVs.
      */
     private getAtlasRegion(image: CanvasImageSource): AtlasRegion {
-        let region = (image as any)._tinytsAtlasRegion;
+        let region: AtlasRegion | undefined = (image as any)._tinytsAtlasRegion;
+        if (region && region.atlas !== this.atlasTexture) region = undefined;
+        const version = (image as VersionedCanvas).tinytsVersion;
+        if (region && version !== undefined && region.version !== version) {
+            return this.refreshRegion(image, region, version);
+        }
         if (region) return region;
         region = this.atlasRegions.get(image);
         if (region) {
@@ -1547,17 +1632,8 @@ export class WebGPURenderer implements Renderer {
             };
         }
 
-        const pw = w + ATLAS_PAD;
-        const ph = h + ATLAS_PAD;
-
-        // Shelf packing: try current row, else start a new one
-        if (this.shelfX + pw > ATLAS_SIZE) {
-            this.shelfY += this.shelfRowH;
-            this.shelfX = 0;
-            this.shelfRowH = 0;
-        }
-
-        if (this.shelfY + ph > ATLAS_SIZE) {
+        const region = this.reserveRegion(w, h);
+        if (!region) {
             console.warn(
                 "[tinyts] WebGPU texture atlas full, sprite will render as white",
             );
@@ -1572,19 +1648,6 @@ export class WebGPURenderer implements Renderer {
                 v1: this.whiteV,
             };
         }
-
-        const region: AtlasRegion = {
-            x: this.shelfX,
-            y: this.shelfY,
-            w,
-            h,
-            u0: this.shelfX / ATLAS_SIZE,
-            v0: this.shelfY / ATLAS_SIZE,
-            u1: (this.shelfX + w) / ATLAS_SIZE,
-            v1: (this.shelfY + h) / ATLAS_SIZE,
-        };
-        this.shelfX += pw;
-        this.shelfRowH = Math.max(this.shelfRowH, ph);
 
         try {
             this.device.queue.copyExternalImageToTexture(
@@ -1609,10 +1672,61 @@ export class WebGPURenderer implements Renderer {
             };
         }
 
+        region.atlas = this.atlasTexture;
+        region.version = (image as VersionedCanvas).tinytsVersion;
         try {
             (image as any)._tinytsAtlasRegion = region;
         } catch (_) {}
         this.atlasRegions.set(image, region);
+        return region;
+    }
+
+    /** Shelf-pack a w x h area in the atlas, or null when it's full. */
+    private reserveRegion(w: number, h: number): AtlasRegion | null {
+        const pw = w + ATLAS_PAD;
+        const ph = h + ATLAS_PAD;
+        if (this.shelfX + pw > ATLAS_SIZE) {
+            this.shelfY += this.shelfRowH;
+            this.shelfX = 0;
+            this.shelfRowH = 0;
+        }
+        if (this.shelfY + ph > ATLAS_SIZE) return null;
+        const region: AtlasRegion = {
+            atlas: this.atlasTexture,
+            x: this.shelfX,
+            y: this.shelfY,
+            w,
+            h,
+            u0: this.shelfX / ATLAS_SIZE,
+            v0: this.shelfY / ATLAS_SIZE,
+            u1: (this.shelfX + w) / ATLAS_SIZE,
+            v1: (this.shelfY + h) / ATLAS_SIZE,
+        };
+        this.shelfX += pw;
+        this.shelfRowH = Math.max(this.shelfRowH, ph);
+        return region;
+    }
+
+    /** Re-upload a canvas that changed (a glyph atlas): same spot if it fits, else a new one. */
+    private refreshRegion(
+        image: CanvasImageSource,
+        region: AtlasRegion,
+        version: number,
+    ): AtlasRegion {
+        const img = image as HTMLCanvasElement;
+        if (img.width !== region.w || img.height !== region.h) {
+            return this.packIntoAtlas(image);
+        }
+        try {
+            this.device.queue.copyExternalImageToTexture(
+                { source: image },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
+                { width: region.w, height: region.h },
+            );
+        } catch (err) {
+            console.warn("[tinyts] WebGPU atlas upload failed:", err);
+        }
+        region.version = version;
         return region;
     }
 
@@ -1646,26 +1760,6 @@ export class WebGPURenderer implements Renderer {
         });
     }
 
-    // Overlay helpers
-
-    private resetOverlayTransform(): void {
-        this.overlay.setTransform(
-            this.overlayScaleX,
-            0,
-            0,
-            this.overlayScaleY,
-            0,
-            0,
-        );
-        this.overlay.imageSmoothingEnabled = false;
-    }
-
-    private applyCameraToOverlay(): void {
-        this.resetOverlayTransform();
-        this.overlay.translate(this.viewWidth / 2, this.viewHeight / 2);
-        this.overlay.scale(this.camZoom, this.camZoom);
-        this.overlay.translate(-this.camPosX, -this.camPosY);
-    }
 
     // Stats
 
@@ -1679,3 +1773,12 @@ export class WebGPURenderer implements Renderer {
         this.stats.overlayTextCalls = 0;
     }
 }
+
+/** WebGPU instanced renderer, for `EngineConfig.renderers`. Falls back to the next renderer in the list. */
+export const webgpuRenderer: RendererBackend = {
+    name: "webgpu",
+    isAvailable: () =>
+        typeof navigator !== "undefined" &&
+        !!(navigator as Navigator & { gpu?: unknown }).gpu,
+    create: (canvas, next) => new WebGPURenderer(canvas, next),
+};

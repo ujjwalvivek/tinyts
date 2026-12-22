@@ -136,7 +136,8 @@ function createFakeDom({ dpr = 1 } = {}) {
 async function setupEngine(config = {}, domOptions = {}) {
   const dom = createFakeDom(domOptions);
   const mod = await import(`../../index.ts?renderer=${Math.random()}`);
-  mod.engineStart({ size: { width: 640, height: 360 }, ...config });
+  // These tests cover the Canvas2D renderer, so skip the GPU ones.
+  mod.engineStart({ size: { width: 640, height: 360 }, renderers: [], ...config });
   return { dom, mod };
 }
 

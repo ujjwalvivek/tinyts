@@ -188,6 +188,34 @@
             bindAction("right", ["KeyD", "ArrowRight"]);
             bindAction("shoot", ["Space", "Mouse0"]);
 
+            // Polygons are drawn once into a small cached texture and then
+            // drawn as sprites, so they work on every renderer.
+            const polygonCache = new Map();
+            function drawPolygon(points, fill, stroke, lineWidth) {
+                const xs = points.map((p) => p.x);
+                const ys = points.map((p) => p.y);
+                const minX = Math.min(...xs) - lineWidth;
+                const minY = Math.min(...ys) - lineWidth;
+                const w = Math.max(...xs) + lineWidth - minX;
+                const h = Math.max(...ys) + lineWidth - minY;
+                const key = points
+                    .map((p) => `${(p.x - minX).toFixed(2)},${(p.y - minY).toFixed(2)}`)
+                    .join(" ") + `|${fill}|${stroke}|${lineWidth}`;
+                let tex = polygonCache.get(key);
+                if (!tex) {
+                    const scale = 4;
+                    tex = document.createElement("canvas");
+                    tex.width = Math.ceil(w * scale);
+                    tex.height = Math.ceil(h * scale);
+                    const ctx = tex.getContext("2d");
+                    ctx.scale(scale, scale);
+                    ctx.translate(-minX, -minY);
+                    drawProceduralPolygon(ctx, points, fill, stroke, lineWidth);
+                    polygonCache.set(key, tex);
+                }
+                drawSprite(tex, vec2(minX, minY), vec2(w, h));
+            }
+
             const engine = engineStart({
                 parent: document.getElementById("canvas-container"),
                 scaleMode: "fit",
@@ -423,9 +451,7 @@
                             vec2(ep.x + e.size.x / 2, ep.y - e.size.y / 2),
                             vec2(ep.x + e.size.x / 2, ep.y + e.size.y / 2),
                         ];
-                        drawProceduralPolygon(
-                            getContext(),
-                            points,
+                        drawPolygon(points,
                             col,
                             "#11111b",
                             1,
@@ -454,9 +480,7 @@
                             ),
                             vec2(pk.x, pk.y + player.size.y),
                         ];
-                        drawProceduralPolygon(
-                            getContext(),
-                            points,
+                        drawPolygon(points,
                             "#89b4fa",
                             "#11111b",
                             1.5,
@@ -507,9 +531,7 @@
                             vec2(shipX + 8, hudY + 1),
                             vec2(shipX, hudY + 4),
                         ];
-                        drawProceduralPolygon(
-                            getContext(),
-                            points,
+                        drawPolygon(points,
                             col,
                             "#11111b",
                             0.5,
