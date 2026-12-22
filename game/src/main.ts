@@ -32,6 +32,7 @@ const scenes = new SceneManager();
 engineStart({
     size: { width: VIEW.w, height: VIEW.h },
     pixelated: false,
+    scaleMode: "fit",
     renderers: [webgl2Renderer],
     parent: document.querySelector<HTMLElement>("#app") ?? undefined,
     update: (dt) => scenes.update(dt),
