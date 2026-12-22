@@ -276,7 +276,13 @@ export class ParticleSystem {
     // ── Update / Tick ─────────────────────────────────────────────────
 
     /** Advance the particle simulation by dt seconds. */
+    /** Set by `update()`; the engine clears it each fixed step and updates the particles itself if nothing else did. */
+    updatedThisStep = false;
+    /** Set by `render()`; the engine draws the particles at the end of the frame if nothing else did. */
+    renderedThisFrame = false;
+
     update(dt: number): void {
+        this.updatedThisStep = true;
         for (const e of this.emitters) {
             if (e.done) continue;
             e._syncPos();
@@ -288,6 +294,7 @@ export class ParticleSystem {
 
     /** Render all active particles. */
     render(): void {
+        this.renderedThisFrame = true;
         const ctx = getContext() as any;
         // Check for Canvas2D context (has save/restore)
         const isCanvas2D = ctx && typeof ctx.save === "function";
