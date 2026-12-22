@@ -9,7 +9,7 @@
 
 A tiny, fast, TypeScript-first 2D web game engine.
 
-**~88 KB minified, ~27 KB gzip** - zero runtime dependencies.
+**~44 KB gzipped** with all three renderers (~146 KB minified), **~30 KB gzipped** for the Canvas2D-only core - zero runtime dependencies.
 Lightweight. Performant. Reliable.
 
 ## Quick Start
@@ -151,7 +151,7 @@ Follow these steps to scaffold a project from scratch:
 
 | Category             | Description                                                                 |
 | -------------------- | --------------------------------------------------------------------------- |
-| Overall Architecture | Singleton-free, instance-bound, clean module boundaries                     |
+| Overall Architecture | One active engine at a time, global helpers bound to it, clean modules      |
 | Game Loop            | Fixed-timestep with accumulator, alpha interpolation, frame clamping        |
 | Rendering            | Unified interface, WebGPU → WebGL2 → Canvas2D, pick your own mix           |
 | Input                | Bitmask state tracking, action mapping, gamepad, touch, keyboard and mouse  |
@@ -161,18 +161,32 @@ Follow these steps to scaffold a project from scratch:
 | Particles            | Object pooling, emitter lifecycle, shapes, additive blending, prewarm       |
 | API Ergonomics       | Dead-simple global helpers _plus_ full OOP access for power users           |
 
+### Which renderer do I get?
+
+| Import                                                   | Tried in order                 | Size (gzip) |
+| -------------------------------------------------------- | ------------------------------ | ----------- |
+| `@ujjwalvivek/tinyts` or `dist/tinyts.js` (default)       | WebGPU → WebGL2 → Canvas2D     | ~44 KB      |
+| `@ujjwalvivek/tinyts` with `webgl: true`                 | WebGL2 → Canvas2D              | ~44 KB      |
+| `@ujjwalvivek/tinyts` with `webgl: false`                | Canvas2D                       | ~44 KB      |
+| `@ujjwalvivek/tinyts/core`                               | Canvas2D                       | ~30 KB      |
+| `core` + `renderers: [webgl2Renderer]`                   | WebGL2 → Canvas2D              | ~37 KB      |
+| `core` + `renderers: [webgpuRenderer]`                   | WebGPU → Canvas2D              | ~39 KB      |
+| `core` + `renderers: [webgpuRenderer, webgl2Renderer]`   | WebGPU → WebGL2 → Canvas2D     | ~44 KB      |
+
+The flags only pick from what's already in the bundle, so they don't change its size; the `core` import is how you ship less. `getActiveEngine().renderer.type` tells you which one is running.
+
 TinyTS implements a highly disciplined engine design thats fun to work with:
 
 - **Zero memory leaks on restart** - `engineStop()` truly dismantles everything.
-- **Embeddable** - can run inside an iframe or component without polluting the host page.
+- **Embeddable** - the ES module build adds nothing to the host page's globals (the `<script>` build copies every export onto `globalThis`).
 - **Quad batching** - 8192-quad batch buffer with pre-built index buffer
 - **Renderer chain** - tries WebGPU (instanced rendering and a texture atlas), then WebGL2, then Canvas2D. Import `@ujjwalvivek/tinyts/core` and pick renderers to ship less
 - **State-cached uniforms** - texture, shape, and shape params are tracked to avoid redundant GL calls
-- **GPU-batched lines** - `drawLine()` renders through the WebGL2 batcher as transformed quads
+- **GPU-batched lines** - `drawLine()` renders through the GPU batch as transformed quads
 - **GPU text** - text is drawn from a glyph atlas inside the batch, so it layers with sprites
 - **Sprite batching** - rotated/flipped sprites are pre-transformed on CPU and batched, avoiding per-sprite draw calls
-- **Renderer stats** - `getRendererStats()` and the debug overlay expose draw calls, batch flushes, switches, quads, and overlay calls
-- **Default font** - ships and loads the MIT-licensed TinyTS font from `dist/font/tinyTS.woff2`
+- **Renderer stats** - `getRendererStats()` and the debug overlay expose draw calls, batch flushes, switches and quads
+- **Default font** - the MIT-licensed TinyTS font is embedded in the bundle, so there's no extra file to load
 - **View caching** with reactive `updateEntityInCaches` on add/remove
 - **Component pooling** via `obtain()` with `init()`/`reset()` hooks
 - **Entity free list** for ID recycling
