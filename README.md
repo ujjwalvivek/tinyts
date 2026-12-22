@@ -9,7 +9,8 @@ A small 2D game engine for the browser, written in TypeScript. It draws with Web
 
 <a href="https://tinyts.ujjwalvivek.com/game/"><img src="media/game/play.webp" alt="Who Put the Lights Out?, an island adventure made with TinyTS" width="100%"></a>
 
-[Play Who Put the Lights Out?](https://tinyts.ujjwalvivek.com/game/) or [try the 38 examples](https://tinyts.ujjwalvivek.com/examples/) in your browser.
+[![Play Who Put the Lights Out?](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=game&leftText=Play&rightText=WHO%20PUT%20THE%20LIGHTS%20OUT%3F)](https://tinyts.ujjwalvivek.com/game/)
+[![Try the 38 examples](https://echopoint.ujjwalvivek.com/svg/badges/custom?bg=111111&badgeColor=7316e4&textColor=e8e8e8&border=7316e4&borderWidth=2&rx=0&px=2&py=2&logo=typescript&leftText=Try&rightText=38%20EXAMPLES)](https://tinyts.ujjwalvivek.com/examples/)
 
 ## Quick start
 
@@ -124,61 +125,43 @@ None of these need an asset file. Each one makes something you can copy into a g
 
 **Who Put the Lights Out?** is an island adventure. The lighthouse has gone out, every map has gone blank, and nobody is owning up. You ink your map back in by walking.
 
-![The island on the map screen](media/game/map.webp)
-
 The towns, the rooms and the bosses are made by hand. The islands, and the way the dungeons join up, come from a seed, so every new game is a different place. It loads no image, font or sound files: everything you see here is drawn in code.
 
 ### The meadow
 
-You start in a town with no light. Find the oil that the slimes drank, and get its lamps lit again.
+You start in a town with no light. Find the oil that the slimes drank, and get its lamps lit again. Down by the harbour is an old gate, and behind it the Keeper's cellar. Somewhere in there is an anchor on a rope, which swings you across water and pulls crates and keys to you. You'll want it for Old Bramble. After that, the first lighthouse is yours to light.
 
-![The town with its lamps lit](media/game/town.webp)
-
-Down by the harbour is an old gate, and behind it the Keeper's cellar.
-
-![The harbour and the old gate](media/game/harbour.webp)
-
-Somewhere in the cellar is an anchor on a rope. It swings you across water, and pulls crates and keys to you.
-
-![Swinging over the water in the dungeon](media/game/swing.webp)
-
-You'll want it for Old Bramble, the first boss.
-
-![Old Bramble, the first boss](media/game/bramble.webp)
-
-After that, the first lighthouse is yours to light.
-
-![The lighthouse at the end of the trail](media/game/lighthouse.webp)
+| ![The town with its lamps lit](media/game/town.webp) | ![The harbour and the old gate](media/game/harbour.webp) |
+| --- | --- |
+| The town with its lamps lit | The harbour and the old gate |
+| ![Swinging over the water in the dungeon](media/game/swing.webp) | ![Old Bramble, the first boss](media/game/bramble.webp) |
+| Swinging over the water in the cellar | Old Bramble, the first boss |
+| ![The lighthouse at the end of the trail](media/game/lighthouse.webp) | ![The island on the map screen](media/game/map.webp) |
+| The lighthouse at the end of the trail | The island on the map screen |
 
 ### The desert
 
-With the lighthouse lit, you can go to sea. There's a reef in the way, and the hook gets the boat over it.
+With the lighthouse lit, you can go to sea. There's a reef in the way, and the hook gets the boat over it. On the other side is Parch, a town whose light is passed from mirror to mirror across the dunes. Somebody has turned the mirrors.
 
-![Hooking the boat over the reef](media/game/reef.webp)
-
-On the other side is Parch, a town whose light is passed from mirror to mirror across the dunes. Somebody has turned the mirrors.
-
-![A desert town, the second island](media/game/parch.webp)
+| ![Hooking the boat over the reef](media/game/reef.webp) | ![A desert town, the second island](media/game/parch.webp) |
+| --- | --- |
+| Hooking the boat over the reef | Parch, the desert town |
 
 ### The snow
 
-In Hush everyone whispers, because of the avalanches. You carry a burning stick from fire to fire before it goes out.
+In Hush everyone whispers, because of the avalanches. You carry a burning stick from fire to fire before it goes out. Underneath it's dark. You find a lantern that breathes fire, and use it on a very large bell.
 
-![Hush, the town on the snow island](media/game/hush.webp)
-
-Underneath it's dark. You find a lantern that breathes fire, and use it on a very large bell.
-
-![The Frozen Bell, melting by firelight](media/game/bell.webp)
+| ![Hush, the town on the snow island](media/game/hush.webp) | ![The Frozen Bell, melting by firelight](media/game/bell.webp) |
+| --- | --- |
+| Hush, the town on the snow island | The Frozen Bell, melting by firelight |
 
 ### The Drowned Isle
 
-The tide comes in and goes out while you play, and the sand it leaves behind is the way across.
+The tide comes in and goes out while you play, and the sand it leaves behind is the way across. At the bottom is whoever put the lights out. What you do about that is up to you, and there are three ways it can end.
 
-![The tide coming in on the last island](media/game/tide.webp)
-
-At the bottom is whoever put the lights out. What you do about that is up to you, and there are three ways it can end.
-
-![Old Low, down in the dark](media/game/low.webp)
+| ![The tide coming in on the last island](media/game/tide.webp) | ![Old Low, down in the dark](media/game/low.webp) |
+| --- | --- |
+| The tide coming in over the sand | Old Low, down in the dark |
 
 [Play it in your browser](https://tinyts.ujjwalvivek.com/game/), or read [its code and controls](https://github.com/ujjwalvivek/tinyts/tree/main/game).
 

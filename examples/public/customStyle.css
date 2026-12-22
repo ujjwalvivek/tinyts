@@ -1647,3 +1647,19 @@ dialog#tsd-search::backdrop {
         font-size: 7.7px;
     }
 }
+
+/* picture pairs: two even columns that shrink with the page */
+.tsd-typography table:has(img) {
+    display: table;
+    table-layout: fixed;
+}
+
+.tsd-typography table:has(img) :is(th, td) {
+    white-space: normal;
+    vertical-align: top;
+}
+
+.tsd-typography table img {
+    display: block;
+    width: 100%;
+}
