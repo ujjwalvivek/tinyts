@@ -106,11 +106,10 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
   var out: VOut;
   out.pos = vec4f(ndc.x, -ndc.y, 0.0, 1.0);
 
-  // Atlas UV – matches the v-flip convention from the original renderer:
-  //   top  verts → v1,  bottom verts → v0
+  // Atlas UV: rows run top to bottom, like y on screen (top verts → v0, bottom verts → v1)
   out.uv = vec2f(
     mix(inst.uvRect.x, inst.uvRect.z, right),
-    mix(inst.uvRect.w, inst.uvRect.y, bottom)
+    mix(inst.uvRect.y, inst.uvRect.w, bottom)
   );
 
   out.color     = inst.color;
