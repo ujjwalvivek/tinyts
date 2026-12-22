@@ -67,6 +67,7 @@ struct VOut {
   @location(1) color: vec4f,
   @location(2) @interpolate(flat) shapeInfo: vec4f,
   @location(3) localUV: vec2f,
+  @location(4) @interpolate(flat) edge: vec4f,
 };
 
 @vertex
@@ -116,6 +117,14 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
     mix(inst.uvRect.y, inst.uvRect.w, bottom)
   );
 
+  // Smoothing reads up to half a texel past an image's edge, into the gap between
+  // images. Stop at the middle of the edge texels, like clamp-to-edge does.
+  let half  = vec2f(0.5) / vec2f(textureDimensions(atlas));
+  let first = min(inst.uvRect.xy, inst.uvRect.zw);
+  let last  = max(inst.uvRect.xy, inst.uvRect.zw);
+  let mid   = (first + last) * 0.5;
+  out.edge  = vec4f(min(first + half, mid), max(last - half, mid));
+
   out.color     = inst.color;
   out.shapeInfo = vec4f(f32(shape), inst.misc.y, inst.misc.z, 0.0);
   out.localUV   = vec2f(right, bottom);        // 0‥1 for SDF
@@ -126,7 +135,8 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
 fn fs(input: VOut) -> @location(0) vec4f {
   // Always sample atlas × colour.  Non-textured shapes point their
   // UVs at a 1×1 white pixel so sample = (1,1,1,1).
-  var texel = textureSample(atlas, samp, input.uv);
+  let uv = select(input.uv, clamp(input.uv, input.edge.xy, input.edge.zw), SMOOTH);
+  var texel = textureSample(atlas, samp, uv);
   // Smoothed textures are premultiplied, so clear pixels don't darken the edges.
   if (SMOOTH && texel.a > 0.0) { texel = vec4f(texel.rgb / texel.a, texel.a); }
   var base = texel * input.color;
@@ -1800,7 +1810,7 @@ export class WebGPURenderer implements Renderer {
             encoder ??= this.device.createCommandEncoder();
             encoder.copyTextureToTexture(
                 { texture: rec.texture },
-                { texture: this.atlasTexture, origin: { x: region.x, y: region.y }, premultipliedAlpha: this.smooth },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
                 { width: region.w, height: region.h },
             );
         }
@@ -1862,7 +1872,7 @@ export class WebGPURenderer implements Renderer {
         try {
             this.device.queue.copyExternalImageToTexture(
                 { source: image },
-                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y }, premultipliedAlpha: this.smooth },
                 { width: region.w, height: region.h },
             );
         } catch (err) {
