@@ -1,5 +1,5 @@
 import type { Vec2 } from "../core/math.js";
-import { getCanvasState } from "../core/canvas.js";
+import { getCanvasState, isSmooth } from "../core/canvas.js";
 import { notifyGpuRestored } from "./gpuEvents.js";
 import { Color } from "./color.js";
 import { ensureDefaultFontFace } from "./font.js";
@@ -67,6 +67,7 @@ struct VOut {
   @location(1) color: vec4f,
   @location(2) @interpolate(flat) shapeInfo: vec4f,
   @location(3) localUV: vec2f,
+  @location(4) @interpolate(flat) edge: vec4f,
 };
 
 @vertex
@@ -116,6 +117,14 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
     mix(inst.uvRect.y, inst.uvRect.w, bottom)
   );
 
+  // Smoothing reads up to half a texel past an image's edge, into the gap between
+  // images. Stop at the middle of the edge texels, like clamp-to-edge does.
+  let half  = vec2f(0.5) / vec2f(textureDimensions(atlas));
+  let first = min(inst.uvRect.xy, inst.uvRect.zw);
+  let last  = max(inst.uvRect.xy, inst.uvRect.zw);
+  let mid   = (first + last) * 0.5;
+  out.edge  = vec4f(min(first + half, mid), max(last - half, mid));
+
   out.color     = inst.color;
   out.shapeInfo = vec4f(f32(shape), inst.misc.y, inst.misc.z, 0.0);
   out.localUV   = vec2f(right, bottom);        // 0‥1 for SDF
@@ -126,7 +135,11 @@ fn vs(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> VOu
 fn fs(input: VOut) -> @location(0) vec4f {
   // Always sample atlas × colour.  Non-textured shapes point their
   // UVs at a 1×1 white pixel so sample = (1,1,1,1).
-  var base = textureSample(atlas, samp, input.uv) * input.color;
+  let uv = select(input.uv, clamp(input.uv, input.edge.xy, input.edge.zw), SMOOTH);
+  var texel = textureSample(atlas, samp, uv);
+  // Smoothed textures are premultiplied, so clear pixels don't darken the edges.
+  if (SMOOTH && texel.a > 0.0) { texel = vec4f(texel.rgb / texel.a, texel.a); }
+  var base = texel * input.color;
 
   // SDF shapes
   let shape = i32(input.shapeInfo.x);
@@ -360,6 +373,8 @@ export class WebGPURenderer implements Renderer {
     private brightPipeline: GPUAny = null;
     private blurPipeline: GPUAny = null;
     private compositePipeline: GPUAny = null;
+    /** Smooth scaled images, from `pixelated: false`. */
+    private readonly smooth: boolean;
     private sampler: GPUAny = null;
     private postSampler: GPUAny = null;
     private indexBuffer: GPUAny = null;
@@ -441,6 +456,7 @@ export class WebGPURenderer implements Renderer {
     ) {
         this.canvas = canvas;
         this.next = next;
+        this.smooth = isSmooth(canvas);
         const state = getCanvasState();
         this.viewWidth =
             state?.canvas === canvas ? state.logicalWidth : canvas.width;
@@ -508,10 +524,11 @@ export class WebGPURenderer implements Renderer {
 
         this.format = gpu.getPreferredCanvasFormat();
 
-        // Sampler (nearest-neighbour for pixel-art)
+        // Hard pixels unless the game asked for `pixelated: false`.
+        const filter = this.smooth ? "linear" : "nearest";
         this.sampler = this.device.createSampler({
-            magFilter: "nearest",
-            minFilter: "nearest",
+            magFilter: filter,
+            minFilter: filter,
         });
         this.postSampler = this.device.createSampler({
             magFilter: "linear",
@@ -576,7 +593,7 @@ export class WebGPURenderer implements Renderer {
         });
 
         // Pipeline
-        const shader = this.device.createShaderModule({ code: SHADER });
+        const shader = this.device.createShaderModule({ code: `const SMOOTH = ${this.smooth};\n${SHADER}` });
         // Colours leave the shader premultiplied: "one" on the destination adds rgb * a.
         const makePipeline = (dst: string) =>
             this.device.createRenderPipeline({
@@ -1742,6 +1759,7 @@ export class WebGPURenderer implements Renderer {
                 {
                     texture: this.atlasTexture,
                     origin: { x: region.x, y: region.y },
+                    premultipliedAlpha: this.smooth,
                 },
                 { width: w, height: h },
             );
@@ -1854,7 +1872,7 @@ export class WebGPURenderer implements Renderer {
         try {
             this.device.queue.copyExternalImageToTexture(
                 { source: image },
-                { texture: this.atlasTexture, origin: { x: region.x, y: region.y } },
+                { texture: this.atlasTexture, origin: { x: region.x, y: region.y }, premultipliedAlpha: this.smooth },
                 { width: region.w, height: region.h },
             );
         } catch (err) {

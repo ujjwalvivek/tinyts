@@ -11,7 +11,7 @@ export interface CanvasOptions {
   size: { width: number; height: number };
   /** Canvas scaling mode. */
   scaleMode?: ScaleMode;
-  /** Enable nearest-neighbor pixelated rendering. */
+  /** Hard pixels (the default). False smooths images that are drawn larger or smaller than they are. */
   pixelated?: boolean;
   /**
    * Element to put the canvas in and size it against. Without one, the
@@ -19,6 +19,9 @@ export interface CanvasOptions {
    */
   parent?: HTMLElement;
 }
+
+/** True when the game asked for `pixelated: false`. Renderers read it to choose how images scale. */
+export const isSmooth = (canvas: HTMLCanvasElement): boolean => canvas.style?.imageRendering === 'auto';
 
 export type CanvasResizeListener = (manager: CanvasManager) => void;
 
